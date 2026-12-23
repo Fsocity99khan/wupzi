@@ -1,23 +1,36 @@
-import "dotenv/config";
-import express from "express";
-import cors from "cors";
-import helmet from "helmet";
-import { connectDatabase } from "./config/database";
+import bcrypt from "bcryptjs";
+import { config } from "./config.js";
+import { connectMongo } from "./db.js";
+import { createApp } from "./app.js";
+import { clamavScanner, defaultMailer, localStorage, s3Storage, type Scanner } from "./services.js";
+import { runRetention, seedPlans } from "./domain.js";
+import { id, now } from "./lib.js";
 
-const app = express();
-app.use(helmet());
-app.use(cors({ origin: process.env.CLIENT_ORIGIN ?? "http://localhost:5173" }));
-app.use(express.json({ limit: "1mb" }));
+let scan: Scanner;
+if (config.clamav) scan = clamavScanner(config.clamav.host, config.clamav.port);
+else if (config.allowUnscanned || !config.production) {
+  console.warn("WARNING: virus scanning is OFF. Set CLAMAV_HOST before accepting real documents.");
+  scan = async () => true;
+} else throw new Error("CLAMAV_HOST is required in production (or set ALLOW_UNSCANNED=true)");
 
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, service: "wupzi-api" });
-});
+const db = await connectMongo(config.mongoUri);
+const storage = config.s3 ? s3Storage(config.s3) : localStorage(config.storageDir);
+const deps = { db, storage, scan, mail: defaultMailer };
 
-const port = Number(process.env.PORT ?? 4000);
+await seedPlans(db);
 
-connectDatabase(process.env.MONGODB_URI ?? "")
-  .then(() => app.listen(port, () => console.log(`Wupzi API listening on ${port}`)))
-  .catch((error) => {
-    console.error("Startup failed:", error);
-    process.exit(1);
+const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
+if (ADMIN_EMAIL && ADMIN_PASSWORD && !(await db.users.findOne({ role: "admin" }))) {
+  if (ADMIN_PASSWORD.length < 12) throw new Error("ADMIN_PASSWORD must be at least 12 characters");
+  await db.users.insertOne({
+    _id: id(), name: "Wupzi Admin", email: ADMIN_EMAIL.toLowerCase(), mobile: "", role: "admin", shopId: null,
+    passwordHash: await bcrypt.hash(ADMIN_PASSWORD, 12), isActive: true, createdAt: now(), updatedAt: now(),
   });
+  console.log("Admin account created for", ADMIN_EMAIL);
+}
+
+const clean = () => runRetention(deps).catch((e) => console.error("retention", e));
+void clean();
+setInterval(clean, 15 * 60_000);
+
+createApp(deps).listen(config.port, () => console.log(`Wupzi API on :${config.port}`));

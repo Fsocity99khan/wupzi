@@ -1,0 +1,34 @@
+const env = process.env;
+const num = (v: string | undefined, d: number) => (v ? Number(v) : d);
+
+export const config = {
+  production: env.NODE_ENV === "production",
+  port: num(env.PORT, 4000),
+  appUrl: (env.APP_URL || "http://localhost:5173").replace(/\/$/, ""),
+  mongoUri: env.MONGO_URI || "mongodb://127.0.0.1:27017/wupzi",
+  trustProxy: num(env.TRUST_PROXY, 0),
+  maxFileMb: num(env.MAX_FILE_MB, 20),
+  maxFilesPerOrder: num(env.MAX_FILES_PER_ORDER, 15),
+  /** Files are deleted this long after an order is completed or cancelled. */
+  retentionAfterDoneHours: num(env.RETENTION_AFTER_DONE_HOURS, 24),
+  /** Hard limit, whatever the order status. */
+  retentionMaxDays: num(env.RETENTION_MAX_DAYS, 7),
+  uploadRateLimit: num(env.UPLOAD_RATE_LIMIT, 30),
+  /** No charge, no expiry and no order limit. Set FREE_MODE=false to enforce paid plans. */
+  freeMode: env.FREE_MODE !== "false",
+  freeStorageGb: num(env.FREE_STORAGE_GB, 2),
+  storageDir: env.STORAGE_DIR || "./storage",
+  s3: env.S3_BUCKET
+    ? {
+        bucket: env.S3_BUCKET,
+        region: env.S3_REGION || "auto",
+        endpoint: env.S3_ENDPOINT || undefined,
+        accessKeyId: env.S3_ACCESS_KEY_ID || "",
+        secretAccessKey: env.S3_SECRET_ACCESS_KEY || "",
+      }
+    : null,
+  clamav: env.CLAMAV_HOST ? { host: env.CLAMAV_HOST, port: num(env.CLAMAV_PORT, 3310) } : null,
+  allowUnscanned: env.ALLOW_UNSCANNED === "true",
+  smtpUrl: env.SMTP_URL,
+  mailFrom: env.MAIL_FROM || "Wupzi <no-reply@wupzi.in>",
+};

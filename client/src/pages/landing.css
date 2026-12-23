@@ -1,0 +1,12 @@
+html { scroll-behavior: smooth; }
+.landing {
+  font-family: "Inter Variable", sans-serif;
+  background-color: #0b0f1a;
+  background-image: radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.14), transparent 40%),
+    radial-gradient(circle at 80% 30%, rgba(16, 185, 129, 0.1), transparent 40%);
+}
+.landing section { scroll-margin-top: 72px; }
+.landing .glow { box-shadow: 0 0 28px -8px rgba(99, 102, 241, 0.45), 0 0 18px -6px rgba(16, 185, 129, 0.35); }
+.landing .scanline { animation: scanline 2.4s ease-in-out infinite; }
+@keyframes scanline { 0%, 100% { top: 18%; } 50% { top: 78%; } }
+@media (prefers-reduced-motion: reduce) { .landing .scanline { animation: none; top: 50%; } }
