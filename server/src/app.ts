@@ -1,0 +1,62 @@
+import express, { type ErrorRequestHandler } from "express";
+import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { config } from "./config.js";
+import type { Deps } from "./lib.js";
+import { authRoutes } from "./routes/auth.js";
+import { publicRoutes } from "./routes/public.js";
+import { ownerRoutes } from "./routes/owner.js";
+import { adminRoutes } from "./routes/admin.js";
+
+export function createApp(deps: Deps) {
+  const app = express();
+  app.set("trust proxy", config.trustProxy);
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        "img-src": ["'self'", "data:", "blob:"],
+        "frame-src": ["'self'", "blob:"],
+        "worker-src": ["'self'", "blob:"],
+        "upgrade-insecure-requests": config.production ? [] : null,
+      },
+    },
+  }));
+  app.use(express.json({ limit: "100kb" }));
+  app.use(cookieParser());
+
+  const api = express.Router();
+  // Cross-site pages cannot set a custom header without a CORS preflight, which we never allow.
+  api.use((req, res, next) => {
+    if (!["GET", "HEAD"].includes(req.method) && req.get("x-requested-with") !== "wupzi") {
+      return void res.status(403).json({ error: "Bad request origin" });
+    }
+    res.set("Cache-Control", "no-store");
+    next();
+  });
+  api.get("/health", async (_req, res) => {
+    await deps.db.plans.countDocuments({});
+    res.json({ ok: true });
+  });
+  api.use("/auth", authRoutes(deps));
+  api.use("/public", publicRoutes(deps));
+  api.use("/admin", adminRoutes(deps));
+  api.use(ownerRoutes(deps));
+  api.use((_req, res) => { res.status(404).json({ error: "Not found" }); });
+  app.use("/api/v1", api);
+
+  const web = resolve(process.env.WEB_DIR || "../client/dist");
+  if (existsSync(web)) {
+    app.use(express.static(web, { index: false }));
+    app.use((req, res, next) => (req.method === "GET" ? res.sendFile(resolve(web, "index.html")) : next()));
+  }
+
+  const onError: ErrorRequestHandler = (err, _req, res, _next) => {
+    const status = err.status || 500;
+    if (status >= 500) console.error(err);
+    res.status(status).json({ error: status === 500 ? "Something went wrong. Please try again." : err.message });
+  };
+  app.use(onError);
+  return app;
+}

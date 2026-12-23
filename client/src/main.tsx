@@ -1,8 +1,31 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import App from "./App";
-import "./styles.css";
+import { StrictMode, lazy, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import "./index.css";
+import Customer from "./pages/Customer";
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode><App /></React.StrictMode>
+// Customers load only the upload page; dashboards are fetched on demand.
+const Landing = lazy(() => import("./pages/Landing"));
+const Auth = lazy(() => import("./pages/Auth"));
+const Owner = lazy(() => import("./pages/Owner"));
+const Admin = lazy(() => import("./pages/Admin"));
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <Suspense fallback={<p className="p-8 text-center">Loading…</p>}>
+        <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/s/:slug" element={<Customer />} />
+          <Route path="/login" element={<Auth mode="login" />} />
+          <Route path="/register" element={<Auth mode="register" />} />
+          <Route path="/forgot-password" element={<Auth mode="forgot" />} />
+          <Route path="/reset-password" element={<Auth mode="reset" />} />
+          <Route path="/admin/*" element={<Admin />} />
+          <Route path="/app/*" element={<Owner />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+  </StrictMode>,
 );

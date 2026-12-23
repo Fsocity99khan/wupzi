@@ -1,0 +1,186 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PDFDocument } from "pdf-lib";
+
+process.env.UPLOAD_RATE_LIMIT = "100";
+process.env.FREE_MODE = "false";
+const { config } = await import("../src/config.js");
+const { createApp } = await import("../src/app.js");
+const { localStorage } = await import("../src/services.js");
+const { seedPlans, runRetention } = await import("../src/domain.js");
+const { memoryDb } = await import("./memdb.js");
+
+const db = memoryDb();
+let dir: string, base: string, server: any, deps: any, lastMail = "", infected = false, scannerDown = false;
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), "wupzi-"));
+  deps = {
+    db, storage: localStorage(dir),
+    scan: async () => { if (scannerDown) throw new Error("down"); return !infected; },
+    mail: async (_t: string, _s: string, body: string) => { lastMail = body; },
+  };
+  await seedPlans(db);
+  server = createApp(deps).listen(0);
+  base = `http://127.0.0.1:${server.address().port}/api/v1`;
+});
+after(async () => { server.close(); await rm(dir, { recursive: true, force: true }); });
+
+function client() {
+  let cookie = "";
+  return async (method: string, path: string, body?: any, headers: Record<string, string> = {}) => {
+    const form = body instanceof FormData;
+    const res = await fetch(base + path, {
+      method,
+      headers: { "x-requested-with": "wupzi", cookie, ...(body && !form ? { "content-type": "application/json" } : {}), ...headers },
+      body: form ? body : body && JSON.stringify(body),
+    });
+    const set = res.headers.get("set-cookie");
+    if (set) cookie = set.split(";")[0];
+    const json = res.headers.get("content-type")?.includes("json") && !res.headers.get("content-disposition");
+    return { status: res.status, body: json ? await res.json() : Buffer.from(await res.arrayBuffer()) as any };
+  };
+}
+const registration = (n: string) => ({
+  ownerName: "Owner " + n, shopName: "Shop " + n, email: `${n}@example.com`, mobile: "9876543210",
+  password: "password123", confirmPassword: "password123", address: "1 MG Road", city: "Pune", state: "Maharashtra", pincode: "411001",
+});
+const fileForm = (name: string, data: Uint8Array | string, type: string) => {
+  const f = new FormData();
+  f.append("file", new Blob([data as any], { type }), name);
+  return f;
+};
+const pdf = async () => { const d = await PDFDocument.create(); d.addPage(); d.addPage(); return d.save(); };
+
+const a = client(), b = client(), admin = client(), anon = client();
+let slugA: string, shopA: string, orderId: string, docId: string;
+
+test("registration, approval and admin permissions", async () => {
+  assert.equal((await a("POST", "/auth/register", registration("a"))).status, 201);
+  assert.equal((await b("POST", "/auth/register", registration("b"))).status, 201);
+  assert.equal((await anon("POST", "/auth/register", registration("a"))).status, 409);
+  const me = (await a("GET", "/shops/me")).body.shop;
+  slugA = me.slug; shopA = me._id;
+  assert.equal(me.status, "pending");
+  assert.equal((await a("GET", "/shops/qr")).status, 403);
+  assert.equal((await a("GET", "/admin/shops")).status, 403);
+  assert.equal((await anon("GET", "/orders")).status, 401);
+
+  const bcrypt = (await import("bcryptjs")).default;
+  await db.users.insertOne({ _id: "admin", email: "admin@example.com", role: "admin", isActive: true, passwordHash: await bcrypt.hash("adminpassword1", 4) });
+  await admin("POST", "/auth/login", { email: "admin@example.com", password: "adminpassword1" });
+  for (const s of (await admin("GET", "/admin/shops")).body.shops) {
+    assert.equal((await admin("PATCH", `/admin/shops/${s.id}/status`, { status: "active" })).status, 200);
+  }
+});
+
+test("state-changing requests need the app header", async () => {
+  assert.equal((await a("POST", "/auth/logout", {}, { "x-requested-with": "" })).status, 403);
+});
+
+test("QR code as image, PNG and PDF poster", async () => {
+  assert.match((await a("GET", "/shops/qr")).body.url, new RegExp(slugA));
+  assert.equal((await a("GET", "/shops/qr?format=png")).body.subarray(1, 4).toString(), "PNG");
+  assert.equal((await a("GET", "/shops/qr?format=pdf")).body.subarray(0, 4).toString(), "%PDF");
+});
+
+test("upload validation, drafts stay hidden, submission", async () => {
+  assert.equal((await anon("POST", `/public/shops/${slugA}/orders`, { customerName: "Ravi", consent: false })).status, 400);
+  const made = await anon("POST", `/public/shops/${slugA}/orders`, { customerName: "Ravi Kumar", customerMobile: "9123456780", consent: true });
+  assert.equal(made.status, 201);
+  orderId = made.body.orderId;
+  const h = { "x-submission-token": made.body.token };
+  const up = (form: FormData, headers = h) => anon("POST", `/public/orders/${orderId}/documents`, form, headers);
+
+  assert.equal((await up(fileForm("a.pdf", await pdf(), "application/pdf"), { "x-submission-token": "wrong" })).status, 404);
+  assert.equal((await up(fileForm("virus.exe", "MZ....", "application/octet-stream"))).status, 415);
+  assert.equal((await up(fileForm("fake.pdf", "MZ this is not a pdf", "application/pdf"))).status, 415);
+  infected = true;
+  assert.equal((await up(fileForm("a.pdf", await pdf(), "application/pdf"))).status, 422);
+  infected = false; scannerDown = true;
+  assert.equal((await up(fileForm("a.pdf", await pdf(), "application/pdf"))).status, 503);
+  scannerDown = false;
+
+  const ok = await up(fileForm("आधार.pdf", await pdf(), "application/pdf"));
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.document.pageCount, 2);
+  assert.equal(ok.body.document.name, "आधार.pdf");
+  docId = ok.body.document.id;
+
+  assert.equal((await a("GET", "/orders")).body.total, 0, "draft must not be visible");
+  assert.equal((await a("GET", `/documents/${docId}/download`)).status, 404);
+  assert.equal((await anon("POST", `/public/orders/${orderId}/submit`, { documentCount: 2 }, h)).status, 409);
+  const done = await anon("POST", `/public/orders/${orderId}/submit`, { documentCount: 1 }, h);
+  assert.equal(done.status, 200);
+  assert.match(done.body.order.orderNumber, /^WUP-\d{8}-001$/);
+  const again = await anon("POST", `/public/orders/${orderId}/submit`, { documentCount: 1 }, h);
+  assert.equal(again.body.order.orderNumber, done.body.order.orderNumber);
+  assert.equal((await up(fileForm("late.pdf", await pdf(), "application/pdf"))).status, 409);
+});
+
+test("tenant isolation: shop B cannot reach shop A's data", async () => {
+  assert.equal((await b("GET", "/orders")).body.total, 0);
+  for (const [m, p, body] of [
+    ["GET", `/orders/${orderId}`], ["PATCH", `/orders/${orderId}/status`, { status: "cancelled" }],
+    ["DELETE", `/orders/${orderId}`], ["GET", `/documents/${docId}`], ["GET", `/documents/${docId}/download`],
+    ["DELETE", `/documents/${docId}`],
+  ] as const) assert.equal((await b(m, p, body)).status, 404, `${m} ${p}`);
+  assert.equal((await b("PATCH", "/shops/me", { status: "active", shopName: "x" })).status, 400);
+});
+
+test("owner views, downloads, searches and completes", async () => {
+  assert.equal((await a("GET", "/orders?search=ravi")).body.total, 1);
+  assert.equal((await a("GET", "/orders?search=91234")).body.total, 1);
+  assert.equal((await a("GET", "/orders?from=2000-01-01&to=2000-01-02")).body.total, 0);
+  assert.equal((await a("GET", `/orders/${orderId}`)).body.order.status, "pending");
+  assert.equal((await a("GET", `/documents/${docId}/download`)).body.subarray(0, 4).toString(), "%PDF");
+  assert.equal((await a("PATCH", `/orders/${orderId}/status`, { status: "completed" })).status, 200);
+  assert.equal((await a("PATCH", `/orders/${orderId}/status`, { status: "new" })).status, 409);
+  const d = await db.documents.findOne({ _id: docId });
+  assert.ok(d.expiresAt.getTime() <= Date.now() + 24 * 3600_000 + 1000);
+  assert.equal((await a("GET", "/dashboard")).body.completed, 1);
+});
+
+test("retention deletes expired files and frees storage", async () => {
+  await db.documents.updateOne({ _id: docId }, { $set: { expiresAt: new Date(0) } });
+  await runRetention(deps);
+  assert.equal((await a("GET", `/documents/${docId}/download`)).status, 410);
+  assert.equal((await db.shops.findOne({ _id: shopA })).storageUsed, 0);
+});
+
+test("deleting an order does not give back monthly quota", async () => {
+  assert.equal((await a("GET", "/dashboard")).body.ordersThisMonth, 1);
+  assert.equal((await a("DELETE", `/orders/${orderId}`)).status, 200);
+  assert.equal((await a("GET", "/dashboard")).body.ordersThisMonth, 1);
+});
+
+test("suspension and plan limits block new uploads", async () => {
+  const start = () => anon("POST", `/public/shops/${slugA}/orders`, { customerName: "Sita", consent: true });
+  await db.plans.updateOne({ _id: "starter" }, { $set: { orderLimit: 1 } });
+  assert.equal((await start()).status, 403);
+  await db.plans.updateOne({ _id: "starter" }, { $set: { orderLimit: 100 } });
+  await admin("PATCH", `/admin/shops/${shopA}/status`, { status: "suspended" });
+  assert.equal((await start()).status, 403);
+  assert.equal((await admin("GET", "/admin/dashboard")).body.suspendedShops, 1);
+});
+
+test("free mode ignores expiry and order limits", async () => {
+  await admin("PATCH", `/admin/shops/${shopA}/status`, { status: "active" });
+  await db.subscriptions.updateOne({ shopId: shopA }, { $set: { endDate: new Date(0) } });
+  const start = () => anon("POST", `/public/shops/${slugA}/orders`, { customerName: "Sita", consent: true });
+  assert.equal((await start()).status, 403);
+  config.freeMode = true;
+  assert.equal((await start()).status, 201);
+  config.freeMode = false;
+});
+
+test("password reset ends old sessions", async () => {
+  await anon("POST", "/auth/forgot-password", { email: "a@example.com" });
+  const token = lastMail.split("token=")[1];
+  assert.equal((await anon("POST", "/auth/reset-password", { token, password: "newpassword123" })).status, 200);
+  assert.equal((await a("GET", "/auth/me")).status, 401);
+  assert.equal((await anon("POST", "/auth/reset-password", { token, password: "newpassword123" })).status, 400);
+});

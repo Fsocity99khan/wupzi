@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+body { @apply bg-slate-50 text-slate-900 antialiased; }
+
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600; }
+@utility btn-primary { @apply btn bg-blue-700 text-white hover:bg-blue-800; }
+@utility btn-ghost { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-100; }
+@utility btn-danger { @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50; }
+@utility input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base focus:border-blue-600 focus:outline-2 focus:outline-blue-200; }
+@utility card { @apply rounded-xl border border-slate-200 bg-white p-5; }
+@utility th { @apply px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500; }
+@utility td { @apply border-t border-slate-100 px-3 py-3 text-sm; }
