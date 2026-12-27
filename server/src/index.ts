@@ -4,6 +4,7 @@ import { connectMongo } from "./db.js";
 import { createApp } from "./app.js";
 import { clamavScanner, defaultMailer, localStorage, s3Storage, type Scanner } from "./services.js";
 import { runRetention, seedPlans } from "./domain.js";
+import { driveStorage } from "./drive.js";
 import { id, now } from "./lib.js";
 
 let scan: Scanner;
@@ -14,7 +15,12 @@ else if (config.allowUnscanned || !config.production) {
 } else throw new Error("CLAMAV_HOST is required in production (or set ALLOW_UNSCANNED=true)");
 
 const db = await connectMongo(config.mongoUri);
-const storage = config.s3 ? s3Storage(config.s3) : localStorage(config.storageDir);
+// Google Drive if connected, else S3-compatible storage, else the local disk.
+const storage = config.google ? driveStorage(config.google)
+  : config.s3 ? s3Storage(config.s3) : localStorage(config.storageDir);
+console.log("File storage:", config.google ? "Google Drive" : config.s3 ? "S3 bucket" : "local disk");
+// Render's disk is wiped on every restart, so uploads would be lost.
+if (process.env.RENDER && !config.google && !config.s3) throw new Error("Set up file storage (GOOGLE_* variables) before running on Render");
 const deps = { db, storage, scan, mail: defaultMailer };
 
 await seedPlans(db);

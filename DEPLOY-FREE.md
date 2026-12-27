@@ -1,4 +1,4 @@
-# Put Wupzi online for free (Render + MongoDB Atlas + Backblaze B2)
+# Put Wupzi online for free (Render + MongoDB Atlas + Google Drive)
 
 ## 1. Push the code to GitHub
 Copy these files over your project folder, then:
@@ -8,14 +8,25 @@ Copy these files over your project folder, then:
     git commit -m "Free hosting on Render, no approval step"
     git push
 
-## 2. Backblaze B2 (file storage)
-1. Create an account at backblaze.com and open **B2 Cloud Storage**.
-2. **Create a Bucket**: give it a unique name and set it to **Private**.
-3. On the bucket, open **Lifecycle Settings** and choose **Keep only the last version**.
-   Without this, deleted customer files stay stored.
-4. Note the bucket's **Endpoint**, e.g. `s3.us-west-004.backblazeb2.com`.
-5. **Application Keys > Add a New Application Key**, limited to this bucket, Read and Write.
-   Copy the keyID and applicationKey now; the key is shown once.
+## 2. Google Drive (file storage)
+Use a separate Google account made only for Wupzi. Customers' documents will be stored in it.
+
+1. Open console.cloud.google.com, signed in to that account, and create a project named `Wupzi`.
+2. Search for **Google Drive API** and click **Enable**.
+3. Open **Google Auth Platform** (the consent screen) > **Get started**. App name `Wupzi`, your email, audience **External**.
+4. Under **Audience**, click **Publish app** so it shows **In production**.
+   In Testing mode the connection stops working after 7 days.
+5. Under **Clients** > **Create client**, choose **Desktop app**. Copy the Client ID and Client secret.
+6. Add them to `server/.env`:
+
+       GOOGLE_CLIENT_ID=...
+       GOOGLE_CLIENT_SECRET=...
+
+7. In the `server` folder run `npm run google-token`, open the printed link and allow access.
+   It saves `GOOGLE_REFRESH_TOKEN` in `server/.env`.
+8. Run `npm run dev`. It should print `File storage: Google Drive`.
+
+Files appear in a Drive folder called **Wupzi files**. Do not move or rename files inside it.
 
 ## 3. MongoDB Atlas (database)
 1. **Network Access > Add IP Address > Allow access from anywhere** (Render's free plan has no fixed IP).
@@ -31,11 +42,9 @@ Copy these files over your project folder, then:
    | Name | Value |
    |---|---|
    | MONGO_URI | the string from step 3 |
-   | S3_BUCKET | bucket name |
-   | S3_ENDPOINT | `https://` + the endpoint from step 2 |
-   | S3_REGION | the middle part of the endpoint, e.g. `us-west-004` |
-   | S3_ACCESS_KEY_ID | keyID |
-   | S3_SECRET_ACCESS_KEY | applicationKey |
+   | GOOGLE_CLIENT_ID | same as in `server/.env` |
+   | GOOGLE_CLIENT_SECRET | same as in `server/.env` |
+   | GOOGLE_REFRESH_TOKEN | same as in `server/.env` |
    | ADMIN_EMAIL | your email |
 
 4. **Apply**, and wait for the deploy to finish.

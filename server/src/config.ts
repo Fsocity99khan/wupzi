@@ -31,6 +31,9 @@ export const config = {
         secretAccessKey: env.S3_SECRET_ACCESS_KEY || "",
       }
     : null,
+  google: env.GOOGLE_REFRESH_TOKEN
+    ? { clientId: env.GOOGLE_CLIENT_ID || "", clientSecret: env.GOOGLE_CLIENT_SECRET || "", refreshToken: env.GOOGLE_REFRESH_TOKEN }
+    : null,
   clamav: env.CLAMAV_HOST ? { host: env.CLAMAV_HOST, port: num(env.CLAMAV_PORT, 3310) } : null,
   allowUnscanned: env.ALLOW_UNSCANNED === "true",
   smtpUrl: env.SMTP_URL,

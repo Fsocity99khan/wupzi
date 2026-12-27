@@ -11,7 +11,8 @@
     "dev": "tsx watch --env-file=.env src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "demo": "tsx test/demo.ts"
+    "demo": "tsx test/demo.ts",
+    "google-token": "node --env-file=.env scripts/google-token.mjs"
   },
   "keywords": [],
   "author": "",
