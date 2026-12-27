@@ -68,7 +68,7 @@ export function ownerRoutes(deps: Deps) {
 
   r.get("/shops/qr", owner, async (req: AuthRequest, res) => {
     const shop = await myShop(req);
-    if (shop.status !== "active") fail(403, "Your QR code is available once your shop is approved");
+    if (shop.status !== "active") fail(403, "Your QR code is not available while your shop is suspended");
     const url = `${config.appUrl}/s/${shop.slug}`;
     if (req.query.format === "png") return void res.attachment("wupzi-qr.png").send(await qrPng(url));
     if (req.query.format === "pdf") return void (await poster(res, shop.shopName, url));

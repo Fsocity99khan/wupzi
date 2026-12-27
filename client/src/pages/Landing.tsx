@@ -198,7 +198,7 @@ export default function Landing() {
         <div className="mx-auto max-w-4xl px-6">
           <div className="glow rounded-3xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/50 p-10 text-center">
             <h2 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Ready to simplify your counter?</h2>
-            <p className="mx-auto mt-3 max-w-xl text-sm text-slate-300">Register your shop, get your QR code once approved, and start taking organized print orders. Free to use.</p>
+            <p className="mx-auto mt-3 max-w-xl text-sm text-slate-300">Register your shop, get your QR code right away, and start taking organized print orders. Free to use.</p>
             <div className="mt-8 flex flex-wrap justify-center gap-4">
               <Link to="/register" className={`rounded-xl px-7 py-3 text-sm ${GRADIENT}`}>Register Your Shop</Link>
               <Link to="/login" className="rounded-xl border border-slate-700 bg-slate-900 px-7 py-3 text-sm font-semibold text-slate-200 hover:border-slate-500">Sign In to Dashboard</Link>

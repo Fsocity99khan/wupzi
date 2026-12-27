@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { config } from "../config.js";
 import { AuthRequest, Deps, SESSION_COOKIE, addDays, addHours, fail, id, limiter, mobile, now, parse, password, requireAuth, sha256, token } from "../lib.js";
+import { subscribe } from "../domain.js";
 
 const email = z.string().trim().toLowerCase().email();
 const text = (max = 100) => z.string().trim().min(2).max(max);
@@ -12,7 +13,7 @@ const registration = z.object({
   address: text(300), city: text(), state: text(), pincode: z.string().regex(/^\d{6}$/, "Enter a 6-digit PIN code"),
 }).refine((v) => v.password === v.confirmPassword, { message: "Passwords do not match", path: ["confirmPassword"] });
 
-export const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, role: u.role, shopId: u.shopId });
+export const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, role: u.role, shopId: u.shopId, mustChangePassword: !!u.mustChangePassword });
 
 export const slugFor = (name: string) =>
   `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "shop"}-${token().slice(0, 8).toLowerCase().replace(/[^a-z0-9]/g, "x")}`;
@@ -40,8 +41,9 @@ export function authRoutes({ db, mail }: Deps) {
       _id: shopId, ownerId: userId, shopName: v.shopName, slug: slugFor(v.shopName), logoKey: null,
       email: v.email, mobile: v.mobile, address: v.address, city: v.city, state: v.state, pincode: v.pincode,
       openingHours: "", welcomeMessage: "Upload your documents for printing.", showContact: true,
-      status: "pending", acceptingOrders: true, subscriptionId: null, storageUsed: 0, createdAt: t, updatedAt: t,
+      status: "active", acceptingOrders: true, subscriptionId: null, storageUsed: 0, createdAt: t, updatedAt: t,
     });
+    await subscribe(db, shopId, "starter"); // only matters if paid plans are turned on
     await startSession(res, userId);
     res.status(201).json({ user: publicUser(user) });
   });
@@ -66,6 +68,9 @@ export function authRoutes({ db, mail }: Deps) {
 
   r.post("/forgot-password", limiter(5, 60), async (req, res) => {
     const v = parse(z.object({ email }), req.body);
+    if (config.production && !config.smtpUrl) {
+      return void res.json({ message: "Password reset by email is not set up. Please contact Wupzi support." });
+    }
     const user = await db.users.findOne({ email: v.email });
     if (user) {
       const raw = token();

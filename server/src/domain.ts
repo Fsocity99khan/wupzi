@@ -49,6 +49,11 @@ export async function blockedReason(db: Db, shop: any, extraBytes = 0): Promise<
   if (!u.active) return "This shop is not accepting uploads at the moment.";
   if (u.ordersThisMonth >= u.plan.orderLimit) return "This shop has reached its monthly order limit. Please ask at the counter.";
   if (u.storageUsed + extraBytes > u.plan.storageLimit) return "This shop's storage is full. Please ask at the counter.";
+  if (config.storageCapGb) {
+    const shops = await db.shops.find({}).toArray();
+    const total = shops.reduce((n, s) => n + (s.storageUsed || 0), 0);
+    if (total + extraBytes > config.storageCapGb * GB) return "Uploads are full right now. Please hand your files to the shop.";
+  }
   return null;
 }
 

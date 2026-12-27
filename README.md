@@ -8,7 +8,7 @@ QR-based document upload and print management for Xerox and printing shops.
     cd ../server && npm ci && npm run demo
 
 Open http://localhost:4000. Admin: `admin@demo.in` / `demo-admin-pass`.
-Register a shop, approve it as admin, then open the shop's QR link. Data is lost on exit.
+Register a shop, then open the shop's QR link. Data is lost on exit.
 
 ## Develop (needs MongoDB)
 
@@ -57,3 +57,7 @@ Tests use an in-memory stand-in for MongoDB (`test/memdb.ts`).
 - Add the official logo (`client/src/ui.tsx`, and the QR poster in `server/src/routes/owner.ts`)
 - Have a lawyer review the consent notice and write a full privacy policy
 - The QR poster font prints Latin letters only, so enter shop names in English
+
+## Free hosting
+
+See [DEPLOY-FREE.md](DEPLOY-FREE.md).

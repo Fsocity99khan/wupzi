@@ -58,23 +58,21 @@ const pdf = async () => { const d = await PDFDocument.create(); d.addPage(); d.a
 const a = client(), b = client(), admin = client(), anon = client();
 let slugA: string, shopA: string, orderId: string, docId: string;
 
-test("registration, approval and admin permissions", async () => {
+test("registration needs no approval, and admin permissions", async () => {
   assert.equal((await a("POST", "/auth/register", registration("a"))).status, 201);
   assert.equal((await b("POST", "/auth/register", registration("b"))).status, 201);
   assert.equal((await anon("POST", "/auth/register", registration("a"))).status, 409);
   const me = (await a("GET", "/shops/me")).body.shop;
   slugA = me.slug; shopA = me._id;
-  assert.equal(me.status, "pending");
-  assert.equal((await a("GET", "/shops/qr")).status, 403);
+  assert.equal(me.status, "active");
+  assert.equal((await a("GET", "/shops/qr")).status, 200);
   assert.equal((await a("GET", "/admin/shops")).status, 403);
   assert.equal((await anon("GET", "/orders")).status, 401);
 
   const bcrypt = (await import("bcryptjs")).default;
   await db.users.insertOne({ _id: "admin", email: "admin@example.com", role: "admin", isActive: true, passwordHash: await bcrypt.hash("adminpassword1", 4) });
   await admin("POST", "/auth/login", { email: "admin@example.com", password: "adminpassword1" });
-  for (const s of (await admin("GET", "/admin/shops")).body.shops) {
-    assert.equal((await admin("PATCH", `/admin/shops/${s.id}/status`, { status: "active" })).status, 200);
-  }
+  assert.equal((await admin("GET", "/admin/shops")).status, 200);
 });
 
 test("state-changing requests need the app header", async () => {
@@ -183,4 +181,29 @@ test("password reset ends old sessions", async () => {
   assert.equal((await anon("POST", "/auth/reset-password", { token, password: "newpassword123" })).status, 200);
   assert.equal((await a("GET", "/auth/me")).status, 401);
   assert.equal((await anon("POST", "/auth/reset-password", { token, password: "newpassword123" })).status, 400);
+});
+
+test("temporary admin password must be changed; admin can reset a shop password", async () => {
+  await db.users.updateOne({ _id: "admin" }, { $set: { mustChangePassword: true } });
+  assert.equal((await admin("GET", "/admin/shops")).status, 403);
+  const change = (currentPassword: string, newPassword: string) =>
+    admin("POST", "/admin/account", { currentPassword, newPassword, email: "me@example.com" });
+  assert.equal((await change("wrong", "a-long-new-password")).status, 400);
+  assert.equal((await change("adminpassword1", "short")).status, 400);
+  assert.equal((await change("adminpassword1", "a-long-new-password")).status, 200);
+  assert.equal((await admin("GET", "/admin/shops")).status, 200);
+  assert.equal((await a("POST", "/admin/account", {})).status, 401);
+  const reset = await admin("POST", `/admin/shops/${shopA}/reset-password`);
+  assert.equal(reset.status, 200);
+  assert.equal((await a("POST", "/auth/login", { email: reset.body.email, password: reset.body.password })).status, 200);
+});
+
+test("the total storage cap blocks uploads", async () => {
+  const { blockedReason } = await import("../src/domain.js");
+  const shop = await db.shops.findOne({ _id: shopA });
+  config.storageCapGb = 1;
+  config.freeMode = true;
+  assert.match((await blockedReason(db, shop, 2 * 1024 ** 3 )) ?? "", /full/);
+  config.storageCapGb = 0;
+  config.freeMode = false;
 });

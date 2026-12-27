@@ -32,6 +32,9 @@ export function s3Storage(c: NonNullable<typeof config.s3>): Storage {
   const s3 = new S3Client({
     region: c.region,
     endpoint: c.endpoint,
+    // Backblaze B2 and R2 do not accept every checksum the newer AWS SDK adds by default
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
     credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey },
   });
   return {

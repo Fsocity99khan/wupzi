@@ -19,12 +19,17 @@ const deps = { db, storage, scan, mail: defaultMailer };
 
 await seedPlans(db);
 
+// There is no approval step: activate shops that were still waiting.
+for (const s of await db.shops.find({ status: "pending" }).toArray()) {
+  await db.shops.updateOne({ _id: s._id }, { $set: { status: "active", updatedAt: now() } });
+}
+
 const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
 if (ADMIN_EMAIL && ADMIN_PASSWORD && !(await db.users.findOne({ role: "admin" }))) {
   if (ADMIN_PASSWORD.length < 12) throw new Error("ADMIN_PASSWORD must be at least 12 characters");
   await db.users.insertOne({
     _id: id(), name: "Wupzi Admin", email: ADMIN_EMAIL.toLowerCase(), mobile: "", role: "admin", shopId: null,
-    passwordHash: await bcrypt.hash(ADMIN_PASSWORD, 12), isActive: true, createdAt: now(), updatedAt: now(),
+    passwordHash: await bcrypt.hash(ADMIN_PASSWORD, 12), mustChangePassword: true, isActive: true, createdAt: now(), updatedAt: now(),
   });
   console.log("Admin account created for", ADMIN_EMAIL);
 }

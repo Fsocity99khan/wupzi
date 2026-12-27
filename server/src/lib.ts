@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
-import { rateLimit } from "express-rate-limit";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
+import { config } from "./config.js";
 import { z } from "zod";
 import type { Db } from "./db.js";
 import type { Mailer, Scanner, Storage } from "./services.js";
@@ -38,6 +39,8 @@ export const password = z.string().min(8, "Use at least 8 characters").max(72);
 export const limiter = (limit: number, minutes = 15) =>
   rateLimit({
     windowMs: minutes * 60_000, limit, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: (req) =>
+      ipKeyGenerator(String((config.clientIpHeader && req.headers[config.clientIpHeader]) || req.ip || "unknown")),
     message: { error: "Too many attempts. Try again later." },
   });
 

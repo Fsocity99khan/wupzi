@@ -52,7 +52,7 @@ function Dashboard() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{d.shop.shopName}</h1>
-      {d.shop.status !== "active" && <ErrorText>{d.shop.status === "pending" ? "Your shop is waiting for approval. Customers cannot upload yet." : `Your shop is ${d.shop.status}.`}</ErrorText>}
+      {d.shop.status !== "active" && <ErrorText>{`Your shop is ${d.shop.status}. Customers cannot upload.`}</ErrorText>}
       {d.shop.status === "active" && !d.subscriptionActive && <ErrorText>Your subscription has ended. Customers cannot upload.</ErrorText>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="Today's orders" value={d.today} />

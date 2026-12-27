@@ -4,7 +4,7 @@ const num = (v: string | undefined, d: number) => (v ? Number(v) : d);
 export const config = {
   production: env.NODE_ENV === "production",
   port: num(env.PORT, 4000),
-  appUrl: (env.APP_URL || "http://localhost:5173").replace(/\/$/, ""),
+  appUrl: (env.APP_URL || env.RENDER_EXTERNAL_URL || "http://localhost:5173").replace(/\/$/, ""),
   mongoUri: env.MONGO_URI || "mongodb://127.0.0.1:27017/wupzi",
   trustProxy: num(env.TRUST_PROXY, 0),
   maxFileMb: num(env.MAX_FILE_MB, 20),
@@ -17,6 +17,10 @@ export const config = {
   /** No charge, no expiry and no order limit. Set FREE_MODE=false to enforce paid plans. */
   freeMode: env.FREE_MODE !== "false",
   freeStorageGb: num(env.FREE_STORAGE_GB, 2),
+  /** Upload limit for all shops together. 0 means no limit. */
+  storageCapGb: num(env.STORAGE_CAP_GB, 0),
+  /** Header the hosting provider sets with the visitor's real IP, e.g. cf-connecting-ip on Render. */
+  clientIpHeader: env.CLIENT_IP_HEADER?.toLowerCase(),
   storageDir: env.STORAGE_DIR || "./storage",
   s3: env.S3_BUCKET
     ? {

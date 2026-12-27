@@ -9,17 +9,24 @@ export default function Admin() {
   const go = useNavigate();
   const [ok, setOk] = useState(false);
   const [tab, setTab] = useState("Shops");
+  const [me, setMe] = useState<any>();
   useEffect(() => {
-    api("/auth/me").then(({ user }) => (user.role === "admin" ? setOk(true) : go("/app"))).catch(() => go("/login"));
+    api("/auth/me").then(({ user }) => {
+      if (user.role !== "admin") return void go("/app");
+      setMe(user);
+      setOk(true);
+      if (user.mustChangePassword) setTab("Account");
+    }).catch(() => go("/login"));
   }, []);
   if (!ok) return null;
   return (
     <main className="mx-auto max-w-6xl space-y-4 p-4">
       <header className="flex items-center gap-3">
         <Logo /><span className="mr-auto text-sm font-semibold text-slate-500">Super Admin</span>
-        {["Shops", "Plans", "Payments", "Support"].map((t) => <button key={t} className={t === tab ? "btn-primary" : "btn-ghost"} onClick={() => setTab(t)}>{t}</button>)}
+        {(me.mustChangePassword ? ["Account"] : ["Shops", "Plans", "Payments", "Support", "Account"]).map((t) => <button key={t} className={t === tab ? "btn-primary" : "btn-ghost"} onClick={() => setTab(t)}>{t}</button>)}
         <button className="btn-danger" onClick={() => api("/auth/logout", "POST").then(() => go("/login"))}>Logout</button>
       </header>
+      {tab === "Account" && <Account me={me} done={(email) => { setMe({ ...me, email, mustChangePassword: false }); setTab("Shops"); }} />}
       {tab === "Shops" && <Shops />}
       {tab === "Plans" && <Plans />}
       {tab === "Payments" && <Payments />}
@@ -50,7 +57,7 @@ function Shops() {
     <>
       {s && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Total shops" value={s.totalShops} /><Stat label="Active" value={s.activeShops} />
-        <Stat label="Awaiting approval" value={s.pendingShops} /><Stat label="Suspended" value={s.suspendedShops} />
+        <Stat label="Suspended" value={s.suspendedShops} />
         <Stat label="Orders" value={s.orders} /><Stat label="Documents" value={s.documents} />
         <Stat label="Storage" value={size(s.storage)} /><Stat label={`MRR (${s.activeSubscriptions} active subscriptions)`} value={`₹${s.mrr}`} />
       </div>}
@@ -72,12 +79,41 @@ function Shops() {
             </td>
             <td className="td">
               {x.status !== "active" && <button className="btn-primary !px-3 !py-1" onClick={() => run(api(`/admin/shops/${x.id}/status`, "PATCH", { status: "active" }))}>Activate</button>}
+              <button className="btn-ghost !px-3 !py-1" onClick={() => confirm(`Give ${x.shopName} a new temporary password?`) && api(`/admin/shops/${x.id}/reset-password`, "POST")
+                .then((r) => prompt(`Temporary password for ${r.email}. Copy it now; it is shown only once.`, r.password)).catch((e) => setError(e.message))}>Reset password</button>{" "}
               {x.status === "active" && <button className="btn-danger !px-3 !py-1" onClick={() => run(api(`/admin/shops/${x.id}/status`, "PATCH", { status: "suspended" }))}>Suspend</button>}
             </td>
           </tr>
         ))}
       </Table>
     </>
+  );
+}
+
+function Account({ me, done }: { me: any; done: (email: string) => void }) {
+  const [v, setV] = useState({ email: me.email, currentPassword: "", newPassword: "", repeat: "" });
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError(""); setNote("");
+    if (v.newPassword !== v.repeat) return setError("The two new passwords do not match.");
+    const { repeat, ...body } = v;
+    await api("/admin/account", "POST", body)
+      .then(() => { setNote("Saved"); done(body.email.trim().toLowerCase()); })
+      .catch((err) => setError(err.message));
+  }
+  return (
+    <form onSubmit={save} className="card max-w-md space-y-3">
+      <h2 className="text-lg font-bold">Admin ID and password</h2>
+      {me.mustChangePassword && <p className="text-sm text-slate-600">You are using a temporary password. Set your own to continue.</p>}
+      {([["email", "Admin ID (email)", "email"], ["currentPassword", "Current password", "password"],
+        ["newPassword", "New password (12+ characters)", "password"], ["repeat", "Repeat new password", "password"]] as const).map(([k, label, type]) =>
+        <Field key={k} label={label} type={type} required value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />)}
+      <ErrorText>{error}</ErrorText>
+      {note && <p className="text-sm text-green-700">{note}</p>}
+      <button className="btn-primary">Save</button>
+    </form>
   );
 }
 

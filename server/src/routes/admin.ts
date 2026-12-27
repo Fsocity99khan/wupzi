@@ -1,11 +1,46 @@
 import { Router } from "express";
+import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { AuthRequest, Deps, audit, fail, id, now, parse, requireAuth } from "../lib.js";
+import { AuthRequest, Deps, audit, fail, id, limiter, now, parse, requireAuth, sha256, token, SESSION_COOKIE } from "../lib.js";
 import { subscribe, usage } from "../domain.js";
 
 export function adminRoutes({ db }: Deps) {
   const r = Router();
   r.use(requireAuth(db, "admin"));
+
+  // Change the admin ID (email) and password. This is the only admin route open with a temporary password.
+  r.post("/account", limiter(10), async (req: AuthRequest, res) => {
+    const v = parse(z.object({
+      currentPassword: z.string().max(72),
+      email: z.string().trim().toLowerCase().email(),
+      newPassword: z.string().min(12, "Use at least 12 characters").max(72),
+    }), req.body);
+    if (!(await bcrypt.compare(v.currentPassword, req.user.passwordHash))) fail(400, "Current password is wrong");
+    if (v.newPassword === v.currentPassword) fail(400, "Choose a different password");
+    const taken = await db.users.findOne({ email: v.email });
+    if (taken && taken._id !== req.user._id) fail(409, "Another account already uses this email");
+    await db.users.updateOne({ _id: req.user._id }, {
+      $set: { email: v.email, passwordHash: await bcrypt.hash(v.newPassword, 12), mustChangePassword: false, updatedAt: now() },
+    });
+    // Log out every other device
+    await db.sessions.deleteMany({ userId: req.user._id, _id: { $ne: sha256(req.cookies[SESSION_COOKIE]) } });
+    res.json({ ok: true });
+  });
+
+  r.use((req: AuthRequest, _res, next) => {
+    if (req.user.mustChangePassword) fail(403, "Change your temporary password first");
+    next();
+  });
+
+  // For shop owners who forgot their password: a temporary one, shown once to the admin.
+  r.post("/shops/:shopId/reset-password", async (req: AuthRequest, res) => {
+    const shop = (await db.shops.findOne({ _id: String(req.params.shopId) })) ?? fail(404, "Shop not found");
+    const temporary = token().slice(0, 14);
+    await db.users.updateOne({ _id: shop.ownerId }, { $set: { passwordHash: await bcrypt.hash(temporary, 12), updatedAt: now() } });
+    await db.sessions.deleteMany({ userId: shop.ownerId });
+    await audit(db, { shopId: shop._id, userId: req.user._id, action: "password_reset" });
+    res.json({ email: (await db.users.findOne({ _id: shop.ownerId }))?.email, password: temporary });
+  });
 
   r.get("/dashboard", async (_req, res) => {
     const [shops, orders, documents, subs, plans] = await Promise.all([
@@ -23,7 +58,6 @@ export function adminRoutes({ db }: Deps) {
       totalShops: shops.length,
       activeShops: shops.filter((s) => s.status === "active").length,
       suspendedShops: shops.filter((s) => s.status === "suspended").length,
-      pendingShops: shops.filter((s) => s.status === "pending").length,
       orders, documents,
       storage: shops.reduce((n, s) => n + (s.storageUsed || 0), 0),
       activeSubscriptions: live.length,
