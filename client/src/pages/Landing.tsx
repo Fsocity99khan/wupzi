@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import "@fontsource-variable/inter";
 import "./landing.css";
+import { FAQ, WHAT_IS_WUPZI } from "./faq";
 
 const GRADIENT = "bg-gradient-to-r from-indigo-500 to-emerald-400 font-bold text-slate-950 transition hover:opacity-95";
 const PRINTER = "M6 9V4a2 2 0 012-2h8a2 2 0 012 2v5M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z";
@@ -71,7 +72,7 @@ export default function Landing() {
             Wupzi
           </a>
           <nav className="hidden items-center gap-1 rounded-full border border-slate-800 bg-slate-900/70 p-1 text-xs font-medium text-slate-300 md:flex">
-            {[["#how-it-works", "How It Works"], ["#features", "Key Features"], ["#dashboard", "Shop Dashboard"], ["#cta", "Get Started"]].map(([href, label]) => (
+            {[["#how-it-works", "How It Works"], ["#features", "Key Features"], ["#dashboard", "Shop Dashboard"], ["#faq", "FAQ"], ["#cta", "Get Started"]].map(([href, label]) => (
               <a key={href} href={href} className="rounded-full px-4 py-1.5 transition hover:bg-slate-800 hover:text-white">{label}</a>
             ))}
           </nav>
@@ -190,6 +191,22 @@ export default function Landing() {
               <Small title="Private to Your Shop">Other shops cannot see your customers or their documents.</Small>
               <Small title="Quick Search & Filters">Find any customer's job by name, order ID or mobile number.</Small>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" className="border-t border-slate-800/80 py-20">
+        <div className="mx-auto max-w-3xl px-6">
+          <h2 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">What is Wupzi?</h2>
+          <p className="mt-3 text-sm leading-relaxed text-slate-300">{WHAT_IS_WUPZI}</p>
+          <h2 className="mt-12 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Frequently asked questions</h2>
+          <div className="mt-6 space-y-3">
+            {FAQ.map((f) => (
+              <div key={f.q} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+                <h3 className="text-sm font-bold text-white">{f.q}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{f.a}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>

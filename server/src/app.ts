@@ -9,6 +9,7 @@ import { authRoutes } from "./routes/auth.js";
 import { publicRoutes } from "./routes/public.js";
 import { ownerRoutes } from "./routes/owner.js";
 import { adminRoutes } from "./routes/admin.js";
+import { seoRoutes } from "./seo.js";
 
 export function createApp(deps: Deps) {
   const app = express();
@@ -48,8 +49,13 @@ export function createApp(deps: Deps) {
 
   const web = resolve(process.env.WEB_DIR || "../client/dist");
   if (existsSync(web)) {
+    app.use(seoRoutes(web));
     app.use(express.static(web, { index: false }));
-    app.use((req, res, next) => (req.method === "GET" ? res.sendFile(resolve(web, "index.html")) : next()));
+    app.use((req, res, next) => {
+      if (req.method !== "GET") return next();
+      // Login, dashboards and shop upload pages are private: keep them out of search results.
+      res.set("X-Robots-Tag", "noindex").sendFile(resolve(web, "index.html"));
+    });
   }
 
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {
