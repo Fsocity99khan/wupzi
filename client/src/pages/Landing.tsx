@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import "@fontsource-variable/inter";
 import "./landing.css";
+import { Wordmark } from "../brand";
 import { FAQ, WHAT_IS_WUPZI } from "./faq";
 
 const GRADIENT = "bg-gradient-to-r from-indigo-500 to-emerald-400 font-bold text-slate-950 transition hover:opacity-95";
@@ -65,11 +66,8 @@ export default function Landing() {
     <div className="landing min-h-screen text-slate-100 antialiased">
       <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[#0B0F1A]/80 backdrop-blur-lg">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <a href="#" className="flex items-center gap-2.5 text-xl font-extrabold tracking-tight text-white">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-400 text-slate-950">
-              <Icon d={PRINTER} width={2.4} />
-            </span>
-            Wupzi
+          <a href="#" className="flex items-center text-white">
+            <Wordmark />
           </a>
           <nav className="hidden items-center gap-1 rounded-full border border-slate-800 bg-slate-900/70 p-1 text-xs font-medium text-slate-300 md:flex">
             {[["#how-it-works", "How It Works"], ["#features", "Key Features"], ["#dashboard", "Shop Dashboard"], ["#faq", "FAQ"], ["#cta", "Get Started"]].map(([href, label]) => (
@@ -226,7 +224,7 @@ export default function Landing() {
 
       <footer className="border-t border-slate-800/80 py-8">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-xs text-slate-500 sm:flex-row">
-          <p className="font-bold text-white">Wupzi</p>
+          <p className="text-white"><Wordmark className="h-7" /></p>
           <p>© {new Date().getFullYear()} Wupzi. All rights reserved.</p>
         </div>
       </footer>

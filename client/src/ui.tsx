@@ -1,7 +1,8 @@
+import { Wordmark } from "./brand";
 import { useCallback, useEffect, useState, type ReactNode, type InputHTMLAttributes } from "react";
 
 /** Text wordmark. Replace with <img src="/logo.png"> once the official logo is supplied. */
-export const Logo = ({ className = "" }) => <span className={`text-2xl font-extrabold tracking-tight text-blue-700 ${className}`}>Wupzi</span>;
+export const Logo = ({ className = "" }) => <span className={`text-slate-900 ${className}`}><Wordmark className="h-8" /></span>;
 
 export const ErrorText = ({ children }: { children?: ReactNode }) =>
   children ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{children}</p> : null;
