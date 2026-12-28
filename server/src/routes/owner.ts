@@ -5,7 +5,7 @@ import PDFKit from "pdfkit";
 import { z } from "zod";
 import { config } from "../config.js";
 import { AuthRequest, Deps, addDays, addHours, audit, escapeRegex, fail, id, istDay, istStart, mobile, now, parse, requireAuth } from "../lib.js";
-import { deleteDocument, maxExpiry, usage } from "../domain.js";
+import { deleteDocument, maxExpiry, usage, startDeleteTimer, viewDeadline } from "../domain.js";
 import { inspectFile } from "../files.js";
 import { slugFor } from "./auth.js";
 
@@ -72,6 +72,7 @@ export function ownerRoutes(deps: Deps) {
     const url = `${config.appUrl}/s/${shop.slug}`;
     if (req.query.format === "png") return void res.attachment("wupzi-qr.png").send(await qrPng(url));
     if (req.query.format === "pdf") return void (await poster(res, shop.shopName, url));
+    if (req.query.format === "cards") return void (await cards(res, shop.shopName, url));
     res.json({ url, image: await QRCode.toDataURL(url, { width: 600, margin: 2 }) });
   });
 
@@ -90,6 +91,30 @@ export function ownerRoutes(deps: Deps) {
     doc.fontSize(20).text("Scan to send your documents", 50, 645, { align: "center", width: W - 100 });
     doc.font("Helvetica").fontSize(12).fill("#475569").text("No app and no account needed", { align: "center", width: W - 100 });
     doc.moveDown().text(url, { align: "center", width: W - 100 });
+    doc.end();
+  }
+
+  /** Ten business cards (90 x 55 mm) on one A4 sheet, to cut out and hand to customers. */
+  async function cards(res: Response, shopName: string, url: string) {
+    const png = await qrPng(url);
+    const mm = 72 / 25.4, W = 90 * mm, H = 55 * mm;
+    const doc = new PDFKit({ size: "A4", margin: 0 });
+    res.attachment("wupzi-business-cards.pdf");
+    doc.pipe(res);
+    const left = (doc.page.width - 2 * W) / 2, top = (doc.page.height - 5 * H) / 2;
+    for (let i = 0; i < 10; i++) {
+      const x = left + (i % 2) * W, y = top + Math.floor(i / 2) * H, textW = W - 133;
+      doc.rect(x, y, 8, H).fill("#1d4ed8");
+      doc.rect(x, y, W, H).lineWidth(0.5).stroke("#cbd5e1"); // cut line
+      doc.image(png, x + W - 110, y + 13, { width: 102 });
+      // Built-in PDF fonts are Latin only.
+      doc.fill("#0f172a").font("Helvetica-Bold").fontSize(13).text(shopName, x + 19, y + 16, { width: textW, height: 32, ellipsis: true });
+      doc.fontSize(10).fill("#1d4ed8").text("Scan. Upload. Print.", x + 19, y + 60, { width: textW });
+      doc.font("Helvetica").fontSize(8).fill("#475569")
+        .text("Send your documents from your phone. No app, no WhatsApp number.", x + 19, y + 79, { width: textW })
+        .text("Powered by Wupzi", x + 19, y + H - 20, { width: textW });
+      doc.fontSize(7).text("Scan to send files", x + W - 110, y + 118, { width: 102, align: "center" });
+    }
     doc.end();
   }
 
@@ -138,7 +163,7 @@ export function ownerRoutes(deps: Deps) {
     res.json({ orders: orders.map(orderView), total, pages: Math.max(1, Math.ceil(total / limit)) });
   });
 
-  const orderView = ({ tokenHash, tokenExpiresAt, ...o }: any) => o;
+  const orderView = ({ tokenHash, tokenExpiresAt, ...o }: any) => ({ ...o, deleteAt: viewDeadline(o) });
   const docView = ({ storageKey, storedFileName, ...d }: any) => d;
 
   const myOrder = async (req: AuthRequest) =>
@@ -171,7 +196,9 @@ export function ownerRoutes(deps: Deps) {
       const expiresAt = done ? addHours(now(), config.retentionAfterDoneHours) : maxExpiry();
       for (const d of await db.documents.find({ orderId: order._id, deletedAt: null }).toArray()) {
         const hardLimit = addDays(d.createdAt, config.retentionMaxDays);
-        await db.documents.updateOne({ _id: d._id }, { $set: { expiresAt: expiresAt < hardLimit ? expiresAt : hardLimit } });
+        // A status change must never give a file longer than the customer's timer allows.
+        const limits = [expiresAt, hardLimit, viewDeadline(order)].filter((x): x is Date => !!x);
+        await db.documents.updateOne({ _id: d._id }, { $set: { expiresAt: new Date(Math.min(...limits.map((x) => x.getTime()))) } });
       }
       await audit(db, { shopId: order.shopId, userId: req.user._id, orderId: order._id, action: "status", previousStatus: order.status, newStatus: status });
     }
@@ -200,6 +227,7 @@ export function ownerRoutes(deps: Deps) {
     const d = await myDoc(req);
     if (d.deletedAt || d.expiresAt < now()) fail(410, "This file has been deleted");
     const data = await storage.get(d.storageKey);
+    await startDeleteTimer(db, d.orderId); // preview, print and download all come through here
     await audit(db, { shopId: d.shopId, userId: req.user._id, orderId: d.orderId, action: "document_accessed" });
     res.set("Cache-Control", "private, no-store").attachment(d.originalFileName).type(d.mimeType).send(data);
   });

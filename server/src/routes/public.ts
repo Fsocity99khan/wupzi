@@ -115,11 +115,19 @@ export function publicRoutes(deps: Deps) {
     const shop = await db.shops.findOne({ _id: order.shopId });
     const summary = (o: any) => ({
       orderNumber: o.orderNumber, customerName: o.customerName, shopName: shop.shopName,
-      documentCount: o.documentCount, submittedAt: o.submittedAt,
+      documentCount: o.documentCount, submittedAt: o.submittedAt, printOptions: o.printOptions, deleteAfterMinutes: o.deleteAfterMinutes,
     });
     // Retrying a submit whose response was lost returns the same confirmation.
     if (order.status !== "draft") return void res.json({ order: summary(order) });
-    const expected = parse(z.object({ documentCount: z.number().int().positive() }), req.body).documentCount;
+    const v = parse(z.object({
+      documentCount: z.number().int().positive(),
+      copies: z.number().int().min(1, "Choose at least 1 copy").max(100, "You can ask for up to 100 copies").default(1),
+      color: z.enum(["bw", "color"]).default("bw"),
+      sides: z.enum(["single", "double"]).default("single"),
+      instructions: z.string().trim().max(500, "Keep instructions under 500 characters").default(""),
+      deleteAfterMinutes: z.union([z.literal(5), z.literal(10), z.literal(15)]).default(15),
+    }), req.body);
+    const { documentCount: expected, deleteAfterMinutes, ...printOptions } = v;
     const count = await db.documents.countDocuments({ orderId: order._id, deletedAt: null });
     if (count !== expected) fail(409, "Some files did not finish uploading. Please check the list and retry.");
     const reason = await blockedReason(db, shop);
@@ -131,7 +139,7 @@ export function publicRoutes(deps: Deps) {
     const orderNumber = `WUP-${day}-${String(counter.seq).padStart(3, "0")}`;
     const claimed = await db.orders.findOneAndUpdate(
       { _id: order._id, status: "draft" },
-      { $set: { status: "new", orderNumber, documentCount: count, submittedAt: at, updatedAt: at } },
+      { $set: { status: "new", orderNumber, documentCount: count, printOptions, deleteAfterMinutes, submittedAt: at, updatedAt: at } },
       { returnDocument: "after" });
     if (!claimed) return void res.json({ order: summary(await db.orders.findOne({ _id: order._id })) });
     await db.counters.updateOne({ _id: monthKey(shop._id) }, { $inc: { seq: 1 } }, { upsert: true });

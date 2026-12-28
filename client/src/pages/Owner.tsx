@@ -70,7 +70,7 @@ function Dashboard() {
 function Qr() {
   const { data, error, reload } = useLoad(() => api("/shops/qr"));
   const [copied, setCopied] = useState(false);
-  const regenerate = () => confirm("Old posters will stop working. Create a new QR code?") && api("/shops/qr/regenerate", "POST").then(reload);
+  const regenerate = () => confirm("Old posters and cards will stop working. Create a new QR code?") && api("/shops/qr/regenerate", "POST").then(reload);
   return (
     <div className="max-w-md space-y-4">
       <h1 className="text-xl font-bold">QR Code</h1>
@@ -80,6 +80,7 @@ function Qr() {
         <p className="text-sm break-all text-slate-600">{data.url}</p>
         <div className="flex flex-wrap justify-center gap-2">
           <a className="btn-primary" href={`${BASE}/shops/qr?format=pdf`}>Poster (PDF)</a>
+          <a className="btn-primary" href={`${BASE}/shops/qr?format=cards`}>Business cards (PDF)</a>
           <a className="btn-ghost" href={`${BASE}/shops/qr?format=png`}>Download PNG</a>
           <button className="btn-ghost" onClick={() => navigator.clipboard.writeText(data.url).then(() => setCopied(true))}>{copied ? "Copied" : "Copy link"}</button>
           <button className="btn-danger" onClick={regenerate}>Regenerate</button>
@@ -114,7 +115,7 @@ function StoragePage() {
       <div className="card">
         <p className="text-sm">{size(data.used)} used{data.limit ? ` of ${size(data.limit)}` : ""}</p>
         <progress className="mt-2 h-2 w-full" value={data.used} max={data.limit || 1} />
-        <p className="mt-2 text-xs text-slate-500">Files are deleted {data.retention.afterDoneHours} hours after an order is finished, and after {data.retention.maxDays} days at most.</p>
+        <p className="mt-2 text-xs text-slate-500">Files are deleted on the customer's 5 to 15 minute timer, which starts when you first open or print them. Unopened files are deleted after {data.retention.maxDays} days at most.</p>
       </div>
       <Table head={["File", "Size", "Uploaded", "Auto-delete", ""]} empty={!data.documents.length}>
         {data.documents.map((d: any) => (

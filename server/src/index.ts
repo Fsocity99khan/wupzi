@@ -42,6 +42,7 @@ if (ADMIN_EMAIL && ADMIN_PASSWORD && !(await db.users.findOne({ role: "admin" })
 
 const clean = () => runRetention(deps).catch((e) => console.error("retention", e));
 void clean();
-setInterval(clean, 15 * 60_000);
+// Every minute, because customers can choose a delete timer as short as 5 minutes.
+setInterval(clean, 60_000);
 
 createApp(deps).listen(config.port, () => console.log(`Wupzi API on :${config.port}`));

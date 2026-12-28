@@ -1,10 +1,21 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
-import { Badge, ErrorText, Table, size, useLoad, when } from "../ui";
+import { Badge, ErrorText, Table, printSummary, size, useLoad, when } from "../ui";
 import Preview, { download, print } from "./Preview";
 
 const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+/** Time left on the customer's delete timer. */
+function Timer({ order }: { order: any }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
+  if (!order.deleteAfterMinutes) return null;
+  if (!order.deleteAt) return <p className="text-xs text-slate-500">{order.deleteAfterMinutes} min timer starts when you open or print a file</p>;
+  const left = Math.ceil((new Date(order.deleteAt).getTime() - Date.now()) / 1000);
+  if (left <= 0) return <p className="text-xs font-semibold text-slate-500">Files deleted by timer</p>;
+  return <p className="text-xs font-semibold text-red-600">Files delete in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p>;
+}
 
 export function OrderList({ title, fixed }: { title: string; fixed?: string }) {
   const [q, setQ] = useState({ search: "", status: "", range: "", from: "", to: "", page: 1 });
@@ -46,13 +57,18 @@ export function OrderList({ title, fixed }: { title: string; fixed?: string }) {
           <input key={k} type="date" aria-label={k} className="input !w-auto" value={q[k]} onChange={(e) => set({ [k]: e.target.value })} />)}
       </div>
       <ErrorText>{error || failed}</ErrorText>
-      <Table head={["Order ID", "Customer", "Mobile", "Docs", "Submitted", "Status", "Actions"]} empty={data && !data.orders.length}>
+      <Table head={["Order ID", "Customer", "Mobile", "Docs", "Print", "Submitted", "Status", "Actions"]} empty={data && !data.orders.length}>
         {data?.orders.map((o: any) => (
           <tr key={o._id}>
             <td className="td font-mono text-xs">{o.orderNumber}</td>
             <td className="td font-medium">{o.customerName}</td>
             <td className="td">{o.customerMobile || "—"}</td>
             <td className="td">{o.documentCount}</td>
+            <td className="td">
+              <p className="text-xs font-medium">{printSummary(o.printOptions)}</p>
+              {o.printOptions?.instructions && <p className="max-w-52 truncate text-xs text-amber-700" title={o.printOptions.instructions}>Note: {o.printOptions.instructions}</p>}
+              <Timer order={o} />
+            </td>
             <td className="td">{when(o.submittedAt)}</td>
             <td className="td"><Badge value={o.status} /></td>
             <td className="td whitespace-nowrap">
@@ -103,6 +119,13 @@ export function OrderDetail() {
           <button className="btn-danger" onClick={() => confirm("Delete this order and its files for good?") && api(`/orders/${orderId}`, "DELETE").then(() => go("/app/orders")).catch((e) => setFailed(e.message))}>Delete</button>
         </div>
       </div>
+      <div className="card space-y-2">
+        <h2 className="font-semibold">Print instructions</h2>
+        <p className="text-base font-bold">{printSummary(order.printOptions)}</p>
+        {order.printOptions?.instructions && <p className="rounded-lg bg-amber-50 p-3 text-sm whitespace-pre-wrap text-amber-900">{order.printOptions.instructions}</p>}
+        {order.printOptions && <p className="text-xs text-slate-500">Set copies, colour and sides in the print window before printing.</p>}
+        <Timer order={order} />
+      </div>
       <ErrorText>{failed || error}</ErrorText>
       <Table head={["File", "Format", "Size", "Pages", "Actions"]} empty={!documents.length}>
         {documents.map((d: any) => {
@@ -114,10 +137,10 @@ export function OrderDetail() {
               <td className="td">{size(d.fileSize)}</td>
               <td className="td">{d.pageCount ?? "—"}</td>
               <td className="td whitespace-nowrap">
-                {d.deletedAt ? <span className="text-slate-500">File deleted</span> : <>
+                {d.deletedAt || new Date(d.expiresAt).getTime() < Date.now() ? <span className="text-slate-500">File deleted</span> : <>
                   {!word && <><button className="btn-primary !px-3 !py-1" onClick={() => setOpen(d)}>View</button>{" "}
-                    <button className="btn-ghost !px-3 !py-1" onClick={() => print(d).catch((e) => setFailed(e.message))}>Print</button>{" "}</>}
-                  <button className="btn-ghost !px-3 !py-1" onClick={() => download(d).catch((e) => setFailed(e.message))}>Download</button>{" "}
+                    <button className="btn-ghost !px-3 !py-1" onClick={() => run(print(d))}>Print</button>{" "}</>}
+                  <button className="btn-ghost !px-3 !py-1" onClick={() => run(download(d))}>Download</button>{" "}
                   <button className="btn-danger !px-3 !py-1" onClick={() => confirm("Delete this file for good?") && run(api(`/documents/${d._id}`, "DELETE"))}>Delete</button>
                   {word && <span className="ml-2 text-xs text-slate-500">Download to print</span>}
                 </>}
@@ -132,7 +155,7 @@ export function OrderDetail() {
           {activity.map((a: any) => <li key={a._id}>{when(a.timestamp)}: {a.action === "status" ? `${a.previousStatus} → ${a.newStatus}` : a.action.replace("_", " ")}</li>)}
         </ul>
       </div>
-      {open && <Preview doc={open} onClose={() => setOpen(undefined)} />}
+      {open && <Preview doc={open} onClose={() => { setOpen(undefined); reload(); }} />}
     </div>
   );
 }

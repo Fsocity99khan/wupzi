@@ -4,6 +4,8 @@ export const WHAT_IS_WUPZI =
   "Wupzi is a free QR code document upload and print management web app for Xerox and copy shops in India. A customer scans the shop's QR code, uploads files from their phone, and the order appears on the shop's dashboard ready to print.";
 
 export const FAQ = [
+  { q: "Can customers choose colour, copies and back-to-back printing?",
+    a: "Yes. When uploading, the customer picks the number of copies, black and white or colour, single side or back to back, and can add other instructions." },
   { q: "How do customers send documents to a Xerox shop without WhatsApp?",
     a: "The shop places its Wupzi QR code on the counter. The customer scans it, enters their name, chooses files and taps Submit. They do not need the shop's phone number." },
   { q: "Do customers need to install an app or create an account?",
@@ -13,7 +15,7 @@ export const FAQ = [
   { q: "Which file types can customers upload?",
     a: "PDF, JPG, PNG, DOC and DOCX files, up to 20 MB each and up to 15 files in one order." },
   { q: "How long are uploaded files kept?",
-    a: "Files are deleted 24 hours after an order is finished, and within 7 days at most. Copies that the shop has downloaded or printed stay with the shop." },
+    a: "The customer chooses 5, 10 or 15 minutes. The timer starts when the shop first opens or prints a file. Files that are never opened are deleted within 7 days at most. Copies that the shop has downloaded or printed stay with the shop." },
   { q: "Does Wupzi work with my existing printer?",
     a: "Yes. The shop opens or downloads the files on its computer and prints them on its own printer. Wupzi does not need special printer hardware." },
 ];

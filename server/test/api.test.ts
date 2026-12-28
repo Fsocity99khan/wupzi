@@ -207,3 +207,36 @@ test("the total storage cap blocks uploads", async () => {
   config.storageCapGb = 0;
   config.freeMode = false;
 });
+
+test("print options are saved and the delete timer starts at the first view", async () => {
+  // A fresh shop, so earlier tests' suspensions and limits do not apply.
+  const a = client();
+  assert.equal((await a("POST", "/auth/register", registration("timer"))).status, 201);
+  const slug = (await a("GET", "/shops/me")).body.shop.slug;
+  const order = (await anon("POST", `/public/shops/${slug}/orders`, { customerName: "Timer Test", consent: true })).body;
+  const h = { "x-submission-token": order.token };
+  const up = await anon("POST", `/public/orders/${order.orderId}/documents`, fileForm("t.pdf", await pdf(), "application/pdf"), h);
+  const bad = await anon("POST", `/public/orders/${order.orderId}/submit`, { documentCount: 1, deleteAfterMinutes: 60 }, h);
+  assert.equal(bad.status, 400);
+  const sent = await anon("POST", `/public/orders/${order.orderId}/submit`,
+    { documentCount: 1, copies: 3, color: "color", sides: "double", instructions: "Staple", deleteAfterMinutes: 5 }, h);
+  assert.equal(sent.status, 200);
+
+  const before = (await a("GET", `/orders/${order.orderId}`)).body.order;
+  assert.deepEqual(before.printOptions, { copies: 3, color: "color", sides: "double", instructions: "Staple" });
+  assert.equal(before.deleteAt, null); // opening the order does not start the timer
+
+  const id = up.body.document.id;
+  assert.equal((await a("GET", `/documents/${id}/download`)).status, 200);
+  const first = (await a("GET", `/orders/${order.orderId}`)).body.order.deleteAt;
+  assert.ok(Math.abs(Date.parse(first) - Date.now() - 5 * 60_000) < 5000);
+  assert.equal((await a("GET", `/documents/${id}/download`)).status, 200);
+  assert.equal((await a("GET", `/orders/${order.orderId}`)).body.order.deleteAt, first); // not restarted
+
+  await a("PATCH", `/orders/${order.orderId}/status`, { status: "completed" });
+  assert.equal((await db.documents.findOne({ _id: id }))!.expiresAt.toISOString(), first); // not extended
+
+  await db.orders.updateOne({ _id: order.orderId }, { $set: { firstViewedAt: new Date(0) } });
+  await db.documents.updateOne({ _id: id }, { $set: { expiresAt: new Date(0) } });
+  assert.equal((await a("GET", `/documents/${id}/download`)).status, 410);
+});

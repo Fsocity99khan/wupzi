@@ -83,3 +83,17 @@ export async function runRetention(deps: Deps) {
 }
 
 export const maxExpiry = () => addDays(now(), config.retentionMaxDays);
+
+/** When the customer's timer deletes an order's files, or null while the shop has not opened any of them. */
+export const viewDeadline = (order: any): Date | null =>
+  order.firstViewedAt && order.deleteAfterMinutes ? new Date(order.firstViewedAt.getTime() + order.deleteAfterMinutes * 60_000) : null;
+
+/** Starts the timer the first time the shop fetches a file. Later views do not restart it. */
+export async function startDeleteTimer(db: Db, orderId: string) {
+  const order = await db.orders.findOneAndUpdate(
+    { _id: orderId, firstViewedAt: null }, { $set: { firstViewedAt: now() } }, { returnDocument: "after" });
+  const deadline = order && viewDeadline(order);
+  if (!deadline) return;
+  for (const d of await db.documents.find({ orderId, deletedAt: null }).toArray())
+    if (deadline < d.expiresAt) await db.documents.updateOne({ _id: d._id }, { $set: { expiresAt: deadline } });
+}

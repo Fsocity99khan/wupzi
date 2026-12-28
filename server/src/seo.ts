@@ -35,7 +35,8 @@ export function seoRoutes(web: string) {
 - Customers scan the shop's QR code and upload files from their phone. No app or account.
 - Accepted files: PDF, JPG, PNG, DOC, DOCX.
 - Shops see orders on a dashboard and print on their own printer.
-- Uploaded files are deleted 24 hours after an order is finished, 7 days at most.
+- Customers choose copies, black and white or colour, single or back to back, and add instructions.
+- Uploaded files are deleted 5, 10 or 15 minutes (customer's choice) after the shop first opens or prints them; unopened files within 7 days.
 
 ## Pages
 - [Home and FAQ](${site}/)

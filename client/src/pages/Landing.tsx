@@ -181,7 +181,7 @@ export default function Landing() {
             </div>
             <div className="rounded-2xl border border-emerald-500/35 bg-gradient-to-b from-slate-900 to-slate-900/60 p-6 md:col-span-3">
               <h3 className="text-sm font-bold text-white">Auto-Delete Privacy</h3>
-              <p className="mt-2 text-xs leading-relaxed text-slate-400">Uploaded files are deleted 24 hours after an order is finished (7 days at most).</p>
+              <p className="mt-2 text-xs leading-relaxed text-slate-400">Customers choose 5, 10 or 15 minutes. Files are deleted that long after you first open or print them.</p>
               <div className="mt-6 flex h-16 items-center justify-center rounded-xl border border-slate-800 bg-slate-950/70 text-emerald-400">
                 <Icon className="h-8 w-8" width={1.8} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </div>

@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
 import { api, uploadFile, BASE } from "../api";
-import { ErrorText, Field, Logo, size, useLoad, when } from "../ui";
+import { ErrorText, Field, Logo, printSummary, size, useLoad, when } from "../ui";
 
 interface Item { key: string; file: File; progress: number; state: "ready" | "uploading" | "done" | "failed"; error?: string; serverId?: string }
 
@@ -14,6 +14,11 @@ export default function Customer() {
   const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
+  const [copies, setCopies] = useState("1");
+  const [color, setColor] = useState("bw");
+  const [sides, setSides] = useState("single");
+  const [instructions, setInstructions] = useState("");
+  const [minutes, setMinutes] = useState("10");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<any>();
@@ -63,7 +68,9 @@ export default function Customer() {
         }
       }
       if (failed) throw new Error("Some files were not uploaded, so nothing has been sent yet. Remove them or tap Submit to retry.");
-      const r = await api(`/public/orders/${orderId}/submit`, "POST", { documentCount: done }, { "x-submission-token": token });
+      const r = await api(`/public/orders/${orderId}/submit`, "POST", {
+        documentCount: done, copies: Number(copies), color, sides, instructions, deleteAfterMinutes: Number(minutes),
+      }, { "x-submission-token": token });
       setReceipt(r.order);
       session.current = null;
     } catch (err: any) {
@@ -87,6 +94,8 @@ export default function Customer() {
         <p className="mt-4 text-sm text-slate-500">Order ID</p>
         <p className="text-2xl font-extrabold text-blue-700">{receipt.orderNumber}</p>
         <p className="mt-4 text-sm">{receipt.customerName} · {receipt.documentCount} document(s)<br />{receipt.shopName}<br />{when(receipt.submittedAt)}</p>
+        <p className="mt-3 text-sm font-medium">{printSummary(receipt.printOptions)}</p>
+        {receipt.deleteAfterMinutes && <p className="text-xs text-slate-500">Files are deleted {receipt.deleteAfterMinutes} minutes after the shop opens or prints them.</p>}
         <p className="mt-4 text-sm text-slate-600">Please share your order ID with the shop owner if required.</p>
       </div>
     </Shell>
@@ -119,15 +128,41 @@ export default function Customer() {
               </li>
             ))}
           </ul>
+          <fieldset className="card space-y-4" disabled={busy}>
+            <legend className="sr-only">Print options</legend>
+            <Field label="Number of copies" type="number" inputMode="numeric" min={1} max={100} required value={copies} onChange={(e) => setCopies(e.target.value)} />
+            <Choice label="Colour" name="color" value={color} onChange={setColor} options={[["bw", "Black & white"], ["color", "Colour"]]} />
+            <Choice label="Sides" name="sides" value={sides} onChange={setSides} options={[["single", "Single side"], ["double", "Back to back"]]} />
+            <label className="block text-sm font-medium">Other instructions (optional)
+              <textarea className="input mt-1" rows={3} maxLength={500} placeholder="Example: only pages 1 to 3, spiral binding" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+            </label>
+            <Choice label="Delete my files after the shop opens or prints them" name="minutes" value={minutes} onChange={setMinutes} options={[["5", "5 min"], ["10", "10 min"], ["15", "15 min"]]} />
+          </fieldset>
           <label className="flex gap-3 rounded-lg bg-slate-100 p-3 text-xs text-slate-700">
             <input type="checkbox" required checked={consent} disabled={busy || !!session.current} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-4 shrink-0" />
-            <span>I agree that <b>{shop.shopName}</b> may view, download and print these files to do my printing. Wupzi deletes the uploaded files {limits.retentionHours} hours after the order is finished, and within {limits.retentionDays} days at most. Copies the shop downloads or prints are held by the shop; ask the shop to delete them.</span>
+            <span>I agree that <b>{shop.shopName}</b> may view, download and print these files to do my printing. Wupzi deletes the uploaded files {minutes} minutes after the shop first opens or prints them, and within {limits.retentionDays} days if the shop never does. Copies the shop downloads or prints are held by the shop; ask the shop to delete them.</span>
           </label>
           <ErrorText>{error}</ErrorText>
           <button className="btn-primary w-full !py-3 !text-base" disabled={busy || !items.length}>{busy ? "Sending…" : "Submit"}</button>
         </form>
       )}
     </Shell>
+  );
+}
+
+function Choice({ label, name, value, onChange, options }: { label: string; name: string; value: string; onChange: (v: string) => void; options: string[][] }) {
+  return (
+    <div role="radiogroup" aria-label={label}>
+      <p className="mb-1 text-sm font-medium">{label}</p>
+      <div className="flex gap-2">
+        {options.map(([v, text]) => (
+          <label key={v} className={`flex-1 cursor-pointer rounded-lg border px-2 py-2 text-center text-sm ${value === v ? "border-blue-600 bg-blue-50 font-semibold text-blue-800" : "border-slate-300"}`}>
+            <input type="radio" name={name} className="sr-only" checked={value === v} onChange={() => onChange(v)} />
+            {text}
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 
