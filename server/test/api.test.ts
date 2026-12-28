@@ -219,11 +219,11 @@ test("print options are saved and the delete timer starts at the first view", as
   const bad = await anon("POST", `/public/orders/${order.orderId}/submit`, { documentCount: 1, deleteAfterMinutes: 60 }, h);
   assert.equal(bad.status, 400);
   const sent = await anon("POST", `/public/orders/${order.orderId}/submit`,
-    { documentCount: 1, copies: 3, color: "color", sides: "double", instructions: "Staple", deleteAfterMinutes: 5 }, h);
+    { documentCount: 1, paperSize: "A3", copies: 3, color: "color", sides: "double", instructions: "Staple", deleteAfterMinutes: 5 }, h);
   assert.equal(sent.status, 200);
 
   const before = (await a("GET", `/orders/${order.orderId}`)).body.order;
-  assert.deepEqual(before.printOptions, { copies: 3, color: "color", sides: "double", instructions: "Staple" });
+  assert.deepEqual(before.printOptions, { paperSize: "A3", copies: 3, color: "color", sides: "double", instructions: "Staple" });
   assert.equal(before.deleteAt, null); // opening the order does not start the timer
 
   const id = up.body.document.id;

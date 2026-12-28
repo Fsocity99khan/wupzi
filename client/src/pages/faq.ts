@@ -5,7 +5,7 @@ export const WHAT_IS_WUPZI =
 
 export const FAQ = [
   { q: "Can customers choose colour, copies and back-to-back printing?",
-    a: "Yes. When uploading, the customer picks the number of copies, black and white or colour, single side or back to back, and can add other instructions." },
+    a: "Yes. When uploading, the customer picks A4, A3 or Legal paper, the number of copies, black and white or colour, single side or back to back, and can add other instructions." },
   { q: "How do customers send documents to a Xerox shop without WhatsApp?",
     a: "The shop places its Wupzi QR code on the counter. The customer scans it, enters their name, chooses files and taps Submit. They do not need the shop's phone number." },
   { q: "Do customers need to install an app or create an account?",

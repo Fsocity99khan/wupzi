@@ -161,6 +161,7 @@ export function publicRoutes(deps: Deps) {
     const v = parse(z.object({
       documentCount: z.number().int().positive(),
       copies: z.number().int().min(1, "Choose at least 1 copy").max(100, "You can ask for up to 100 copies").default(1),
+      paperSize: z.enum(["A4", "A3", "Legal"]).default("A4"),
       color: z.enum(["bw", "color"]).default("bw"),
       sides: z.enum(["single", "double"]).default("single"),
       instructions: z.string().trim().max(500, "Keep instructions under 500 characters").default(""),

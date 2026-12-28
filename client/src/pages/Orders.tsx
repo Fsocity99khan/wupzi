@@ -123,7 +123,7 @@ export function OrderDetail() {
         <h2 className="font-semibold">Print instructions</h2>
         <p className="text-base font-bold">{printSummary(order.printOptions)}</p>
         {order.printOptions?.instructions && <p className="rounded-lg bg-amber-50 p-3 text-sm whitespace-pre-wrap text-amber-900">{order.printOptions.instructions}</p>}
-        {order.printOptions && <p className="text-xs text-slate-500">Set copies, colour and sides in the print window before printing.</p>}
+        {order.printOptions && <p className="text-xs text-slate-500">Set paper size, copies, colour and sides in the print window before printing.</p>}
         <Timer order={order} />
       </div>
       <ErrorText>{failed || error}</ErrorText>

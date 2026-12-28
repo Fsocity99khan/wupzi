@@ -6,6 +6,8 @@ import { ErrorText, Field, Logo, printSummary, size, useLoad, when } from "../ui
 interface Item { key: string; file: File; progress: number; state: "ready" | "uploading" | "done" | "failed"; error?: string; serverId?: string }
 
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.doc,.docx";
+// name, size, height of the little sheet drawn on the card
+const PAPERS = [["A4", "210×297 mm", "h-14"], ["A3", "297×420 mm", "h-16"], ["Legal", "8.5×14 in", "h-15"]];
 
 export default function Customer() {
   const { slug } = useParams();
@@ -14,6 +16,8 @@ export default function Customer() {
   const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [paper, setPaper] = useState("A4");
   const [copies, setCopies] = useState("1");
   const [color, setColor] = useState("bw");
   const [sides, setSides] = useState("single");
@@ -69,7 +73,7 @@ export default function Customer() {
       }
       if (failed) throw new Error("Some files were not uploaded, so nothing has been sent yet. Remove them or tap Submit to retry.");
       const r = await api(`/public/orders/${orderId}/submit`, "POST", {
-        documentCount: done, copies: Number(copies), color, sides, instructions, deleteAfterMinutes: Number(minutes),
+        documentCount: done, paperSize: paper, copies: Number(copies), color, sides, instructions, deleteAfterMinutes: Number(minutes),
       }, { "x-submission-token": token });
       setReceipt(r.order);
       session.current = null;
@@ -103,14 +107,58 @@ export default function Customer() {
 
   return (
     <Shell shop={shop}>
-      {unavailable ? <ErrorText>{unavailable}</ErrorText> : (
-        <form onSubmit={submit} className="space-y-4">
+      {unavailable ? <ErrorText>{unavailable}</ErrorText> : step === 1 ? (
+        <form onSubmit={(e) => { e.preventDefault(); if (name.trim().length >= 2) { setStep(2); window.scrollTo(0, 0); } }} className="space-y-4">
           <p className="text-center text-slate-600">{shop.welcomeMessage}</p>
-          <Field label="Your name" required minLength={2} maxLength={60} value={name} disabled={busy || !!session.current} onChange={(e) => setName(e.target.value)} />
-          <Field label="Mobile number (optional)" inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={phone} disabled={busy || !!session.current} onChange={(e) => setPhone(e.target.value)} />
-          <label className="block cursor-pointer rounded-xl border-2 border-dashed border-blue-300 bg-blue-50 p-6 text-center">
-            <span className="font-semibold text-blue-800">Upload documents</span>
-            <span className="mt-1 block text-xs text-slate-500">PDF, JPG, PNG, DOC, DOCX · up to {limits.maxFileMb} MB each</span>
+          <Field label="Your name" required minLength={2} maxLength={60} autoFocus value={name} disabled={!!session.current} onChange={(e) => setName(e.target.value)} />
+          <Field label="Mobile number (optional)" inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={phone} disabled={!!session.current} onChange={(e) => setPhone(e.target.value)} />
+          <button className="btn-primary w-full !py-3 !text-base">Next →</button>
+        </form>
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          <button type="button" className="cursor-pointer text-sm font-medium text-blue-700" disabled={busy} onClick={() => setStep(1)}>← {name}</button>
+
+          <div role="radiogroup" aria-label="Paper size">
+            <p className="mb-2 text-sm font-bold tracking-wide text-slate-600 uppercase">Choose paper size</p>
+            <div className="grid grid-cols-3 gap-3">
+              {PAPERS.map(([v, mm, h]) => (
+                <label key={v} className={`flex cursor-pointer flex-col items-center rounded-2xl border-2 bg-white px-1 py-3 text-center has-focus-visible:ring-2 has-focus-visible:ring-blue-600 ${paper === v ? "border-blue-600 !bg-blue-50 shadow-md" : "border-slate-200"}`}>
+                  <input type="radio" name="paper" className="sr-only" checked={paper === v} disabled={busy} onChange={() => setPaper(v)} />
+                  <span aria-hidden className="flex h-16 items-end">
+                    <span className={`flex w-10 flex-col gap-1.5 rounded border-2 px-1.5 pt-2 ${h} ${paper === v ? "border-blue-600" : "border-slate-400"}`}>
+                      <i className="h-0.5 bg-slate-300" /><i className="h-0.5 bg-slate-300" /><i className="h-0.5 w-2/3 bg-slate-300" />
+                    </span>
+                  </span>
+                  <span className="mt-2 text-lg font-extrabold">{v}</span>
+                  <span className="text-[11px] text-slate-500">{mm}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <label className="card flex cursor-pointer items-center justify-between !py-3">
+            <span className={`text-sm ${color === "bw" ? "font-bold" : "text-slate-500"}`}>Black &amp; white</span>
+            <input type="checkbox" role="switch" aria-label="Colour printing" className="peer sr-only" checked={color === "color"} disabled={busy} onChange={(e) => setColor(e.target.checked ? "color" : "bw")} />
+            <span aria-hidden className="relative h-7 w-13 shrink-0 rounded-full bg-slate-700 transition after:absolute after:top-1 after:left-1 after:size-5 after:rounded-full after:bg-white after:transition peer-checked:bg-linear-to-r peer-checked:from-fuchsia-500 peer-checked:via-amber-400 peer-checked:to-cyan-500 peer-checked:after:translate-x-6 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-600" />
+            <span className={`text-sm ${color === "color" ? "font-bold" : "text-slate-500"}`}>Colour</span>
+          </label>
+
+          <fieldset className="card space-y-4" disabled={busy}>
+            <legend className="sr-only">Print options</legend>
+            <Field label="Number of copies" type="number" inputMode="numeric" min={1} max={100} required value={copies} onChange={(e) => setCopies(e.target.value)} />
+            <Choice label="Sides" name="sides" value={sides} onChange={setSides} options={[["single", "Single side"], ["double", "Back to back"]]} />
+            <label className="block text-sm font-medium">Other instructions (optional)
+              <textarea className="input mt-1" rows={3} maxLength={500} placeholder="Example: only pages 1 to 3, spiral binding" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+            </label>
+            <Choice label="Delete my files after the shop opens or prints them" name="minutes" value={minutes} onChange={setMinutes} options={[["5", "5 min"], ["10", "10 min"], ["15", "15 min"]]} />
+          </fieldset>
+
+          <label className="flex cursor-pointer items-center gap-4 rounded-2xl bg-blue-700 p-4 text-white has-focus-visible:ring-2 has-focus-visible:ring-blue-400">
+            <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/20 text-2xl">⇪</span>
+            <span>
+              <span className="block font-bold">{items.length ? "Add more files or photos" : "Take or upload photo / document"}</span>
+              <span className="block text-xs text-blue-100">PDF, JPG, PNG, DOC, DOCX · up to {limits.maxFileMb} MB each</span>
+            </span>
             <input type="file" multiple accept={ACCEPT} className="sr-only" disabled={busy} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
           </label>
           <ul className="space-y-2">
@@ -128,16 +176,6 @@ export default function Customer() {
               </li>
             ))}
           </ul>
-          <fieldset className="card space-y-4" disabled={busy}>
-            <legend className="sr-only">Print options</legend>
-            <Field label="Number of copies" type="number" inputMode="numeric" min={1} max={100} required value={copies} onChange={(e) => setCopies(e.target.value)} />
-            <Choice label="Colour" name="color" value={color} onChange={setColor} options={[["bw", "Black & white"], ["color", "Colour"]]} />
-            <Choice label="Sides" name="sides" value={sides} onChange={setSides} options={[["single", "Single side"], ["double", "Back to back"]]} />
-            <label className="block text-sm font-medium">Other instructions (optional)
-              <textarea className="input mt-1" rows={3} maxLength={500} placeholder="Example: only pages 1 to 3, spiral binding" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
-            </label>
-            <Choice label="Delete my files after the shop opens or prints them" name="minutes" value={minutes} onChange={setMinutes} options={[["5", "5 min"], ["10", "10 min"], ["15", "15 min"]]} />
-          </fieldset>
           <label className="flex gap-3 rounded-lg bg-slate-100 p-3 text-xs text-slate-700">
             <input type="checkbox" required checked={consent} disabled={busy || !!session.current} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-4 shrink-0" />
             <span>I agree that <b>{shop.shopName}</b> may view, download and print these files to do my printing. Wupzi deletes the uploaded files {minutes} minutes after the shop first opens or prints them, and within {limits.retentionDays} days if the shop never does. Copies the shop downloads or prints are held by the shop; ask the shop to delete them.</span>
