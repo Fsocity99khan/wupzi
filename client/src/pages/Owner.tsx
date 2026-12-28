@@ -1,3 +1,4 @@
+import { Wordmark } from "../brand";
 import { useEffect, useState, type FormEvent } from "react";
 import { NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import { api, BASE } from "../api";
@@ -104,18 +105,31 @@ function Dashboard() {
 function Qr() {
   const { data, error, reload } = useLoad(() => api("/shops/qr"));
   const [copied, setCopied] = useState(false);
+  const shop = useLoad(() => api("/shops/me"));
   const regenerate = () => confirm("Old posters and cards will stop working. Create a new QR code?") && api("/shops/qr/regenerate", "POST").then(reload);
   return (
     <div className="max-w-md space-y-4">
       <h1 className="text-xl font-bold">QR Code</h1>
       <ErrorText>{error}</ErrorText>
       {data && <div className="card space-y-3 text-center">
-        <img src={data.image} alt="Shop upload QR code" className="mx-auto w-64" />
+        <div className="overflow-hidden rounded-2xl bg-[#0d1220] text-white">
+          <div className="h-1.5 bg-linear-to-r from-[#6366ff] to-[#00d4a0]" />
+          <div className="space-y-3 px-5 py-6">
+            <Wordmark className="h-9" />
+            {shop.data && <p className="text-xl font-extrabold">{shop.data.shop.shopName}</p>}
+            <p className="font-bold text-emerald-400">Scan. Upload. Print.</p>
+            <div className="mx-auto w-60 rounded-3xl bg-linear-to-br from-[#6366ff] to-[#00d4a0] p-1">
+              <img src={data.image} alt="Shop upload QR code" className="w-full rounded-[1.3rem] bg-white p-2" />
+            </div>
+            <p className="text-xs text-slate-400">Documents · Mini print · ID card copy · Passport photo</p>
+          </div>
+        </div>
         <p className="text-sm break-all text-slate-600">{data.url}</p>
         <div className="flex flex-wrap justify-center gap-2">
           <a className="btn-primary" href={`${BASE}/shops/qr?format=pdf`}>Poster (PDF)</a>
+          <a className="btn-ghost" href={`${BASE}/shops/qr?format=pdf&light=1`}>Ink-saving poster</a>
           <a className="btn-primary" href={`${BASE}/shops/qr?format=cards`}>Business cards (PDF)</a>
-          <a className="btn-ghost" href={`${BASE}/shops/qr?format=png`}>Download PNG</a>
+          <a className="btn-ghost" href={`${BASE}/shops/qr?format=png`}>QR image (PNG)</a>
           <button className="btn-ghost" onClick={() => navigator.clipboard.writeText(data.url).then(() => setCopied(true))}>{copied ? "Copied" : "Copy link"}</button>
           <button className="btn-danger" onClick={regenerate}>Regenerate</button>
         </div>

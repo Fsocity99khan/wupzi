@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
+import compression from "compression";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { config } from "./config.js";
@@ -49,7 +50,11 @@ export function createApp(deps: Deps) {
 
   const web = resolve(process.env.WEB_DIR || "../client/dist");
   if (existsSync(web)) {
+    // Shrink pages and scripts on the way to the phone. The API above is not compressed.
+    app.use(compression());
     app.use(seoRoutes(web));
+    // Asset names change with their content, so phones may keep them and skip the download next time.
+    app.use("/assets", express.static(resolve(web, "assets"), { immutable: true, maxAge: "1y" }));
     app.use(express.static(web, { index: false }));
     app.use((req, res, next) => {
       if (req.method !== "GET") return next();

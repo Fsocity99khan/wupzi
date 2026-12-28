@@ -1,7 +1,8 @@
 import { Router, type Response } from "express";
 import multer from "multer";
-import QRCode from "qrcode";
+import { qrPng } from "../qrimage.js";
 import PDFKit from "pdfkit";
+import { cards, poster } from "../qrprint.js";
 import { z } from "zod";
 import { config } from "../config.js";
 import { AuthRequest, Deps, addDays, addHours, audit, escapeRegex, fail, id, istDay, istStart, mobile, now, parse, requireAuth } from "../lib.js";
@@ -64,57 +65,29 @@ export function ownerRoutes(deps: Deps) {
     });
 
   // ---- QR ----
-  const qrPng = (url: string) => QRCode.toBuffer(url, { width: 900, margin: 2, errorCorrectionLevel: "M" });
 
   r.get("/shops/qr", owner, async (req: AuthRequest, res) => {
     const shop = await myShop(req);
     if (shop.status !== "active") fail(403, "Your QR code is not available while your shop is suspended");
     const url = `${config.appUrl}/s/${shop.slug}`;
     if (req.query.format === "png") return void res.attachment("wupzi-qr.png").send(await qrPng(url));
-    if (req.query.format === "pdf") return void (await poster(res, shop.shopName, url));
-    if (req.query.format === "cards") return void (await cards(res, shop.shopName, url));
-    res.json({ url, image: await QRCode.toDataURL(url, { width: 600, margin: 2 }) });
+    if (req.query.format === "pdf") {
+      const png = await qrPng(url);
+      return void pdf(res, "wupzi-poster.pdf", (doc) => poster(doc, png, shop.shopName, url, req.query.light === "1"));
+    }
+    if (req.query.format === "cards") {
+      const png = await qrPng(url);
+      return void pdf(res, "wupzi-business-cards.pdf", (doc) => cards(doc, png, shop.shopName));
+    }
+    res.json({ url, image: `data:image/png;base64,${(await qrPng(url)).toString("base64")}` });
   });
 
-  async function poster(res: Response, shopName: string, url: string) {
-    const png = await qrPng(url);
-    const doc = new PDFKit({ size: "A4", margin: 50 });
-    res.attachment("wupzi-poster.pdf");
-    doc.pipe(res);
-    const W = doc.page.width;
-    doc.rect(0, 0, W, 150).fill("#1d4ed8");
-    doc.fill("#ffffff").font("Helvetica-Bold").fontSize(48).text("Wupzi", 0, 40, { align: "center", width: W });
-    doc.font("Helvetica").fontSize(16).text("Scan. Upload. Print.", 0, 100, { align: "center", width: W });
-    // Built-in PDF fonts are Latin only.
-    doc.fill("#0f172a").font("Helvetica-Bold").fontSize(26).text(shopName, 50, 185, { align: "center", width: W - 100, height: 60, ellipsis: true });
-    doc.image(png, (W - 360) / 2, 260, { width: 360 });
-    doc.fontSize(20).text("Scan to send your documents", 50, 645, { align: "center", width: W - 100 });
-    doc.font("Helvetica").fontSize(12).fill("#475569").text("No app and no account needed", { align: "center", width: W - 100 });
-    doc.moveDown().text(url, { align: "center", width: W - 100 });
-    doc.end();
-  }
-
-  /** Ten business cards (90 x 55 mm) on one A4 sheet, to cut out and hand to customers. */
-  async function cards(res: Response, shopName: string, url: string) {
-    const png = await qrPng(url);
-    const mm = 72 / 25.4, W = 90 * mm, H = 55 * mm;
+  /** Streams an A4 PDF download. */
+  function pdf(res: Response, name: string, draw: (doc: InstanceType<typeof PDFKit>) => void) {
     const doc = new PDFKit({ size: "A4", margin: 0 });
-    res.attachment("wupzi-business-cards.pdf");
+    res.attachment(name);
     doc.pipe(res);
-    const left = (doc.page.width - 2 * W) / 2, top = (doc.page.height - 5 * H) / 2;
-    for (let i = 0; i < 10; i++) {
-      const x = left + (i % 2) * W, y = top + Math.floor(i / 2) * H, textW = W - 133;
-      doc.rect(x, y, 8, H).fill("#1d4ed8");
-      doc.rect(x, y, W, H).lineWidth(0.5).stroke("#cbd5e1"); // cut line
-      doc.image(png, x + W - 110, y + 13, { width: 102 });
-      // Built-in PDF fonts are Latin only.
-      doc.fill("#0f172a").font("Helvetica-Bold").fontSize(13).text(shopName, x + 19, y + 16, { width: textW, height: 32, ellipsis: true });
-      doc.fontSize(10).fill("#1d4ed8").text("Scan. Upload. Print.", x + 19, y + 60, { width: textW });
-      doc.font("Helvetica").fontSize(8).fill("#475569")
-        .text("Send your documents from your phone. No app, no WhatsApp number.", x + 19, y + 79, { width: textW })
-        .text("Powered by Wupzi", x + 19, y + H - 20, { width: textW });
-      doc.fontSize(7).text("Scan to send files", x + W - 110, y + 118, { width: 102, align: "center" });
-    }
+    draw(doc);
     doc.end();
   }
 
