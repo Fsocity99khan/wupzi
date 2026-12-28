@@ -2,11 +2,38 @@ import { Router, type Request } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { config } from "../config.js";
-import { Deps, HttpError, audit, fail, id, istDay, limiter, mobile, now, parse, sha256, token, addHours } from "../lib.js";
+import { Deps, HttpError, audit, clientIp, fail, id, istDay, limiter, mobile, now, parse, sha256, token, addHours } from "../lib.js";
 import { blockedReason, deleteDocument, maxExpiry, monthKey } from "../domain.js";
 import { cleanName, inspectFile } from "../files.js";
 
 export function publicRoutes(deps: Deps) {
+  // In memory is enough: the app runs as a single instance.
+  const uploading = new Set<string>(); // orders with an upload in progress
+  const perIp = new Map<string, number>();
+  const volume = new Map<string, { bytes: number; until: number }>();
+
+  /** Lets one upload run per order, and only a few per network and in total. Returns the release function. */
+  function uploadSlot(orderId: string, ip: string, bytes: number) {
+    const t = Date.now();
+    for (const [k, v] of volume) if (v.until < t) volume.delete(k);
+    const used = volume.get(ip) ?? { bytes: 0, until: t + 15 * 60_000 };
+    if (used.bytes + bytes > config.maxIpUploadMb * 1024 * 1024) fail(429, "Too much uploaded from this network. Try again later.");
+    const mine = perIp.get(ip) ?? 0;
+    if (uploading.has(orderId) || mine >= config.maxParallelUploadsPerIp || uploading.size >= config.maxParallelUploads)
+      fail(503, "The server is busy. Please tap Submit again in a moment.");
+    volume.set(ip, { bytes: used.bytes + bytes, until: used.until });
+    uploading.add(orderId);
+    perIp.set(ip, mine + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      uploading.delete(orderId);
+      const n = (perIp.get(ip) ?? 1) - 1;
+      if (n) perIp.set(ip, n); else perIp.delete(ip);
+    };
+  }
+
   const { db, storage, scan } = deps;
   const r = Router();
   const upload = multer({
@@ -43,7 +70,7 @@ export function publicRoutes(deps: Deps) {
     });
   });
 
-  r.get("/shops/:slug/logo", async (req, res) => {
+  r.get("/shops/:slug/logo", limiter(120), async (req, res) => {
     const s = await shopBySlug(req.params.slug);
     if (!s.logoKey) fail(404, "No logo");
     res.type(s.logoMime).send(await storage.get(s.logoKey));
@@ -68,12 +95,21 @@ export function publicRoutes(deps: Deps) {
   });
 
   r.post("/orders/:orderId/documents", limiter(config.uploadRateLimit * config.maxFilesPerOrder),
-    async (req, res, next) => { (req as any).order = await draftOrder(req); next(); },
+    async (req, res, next) => {
+      const order = await draftOrder(req);
+      const release = uploadSlot(order._id, clientIp(req), Number(req.headers["content-length"]) || config.maxFileMb * 1024 * 1024);
+      Object.assign(req, { order, release, storing: false });
+      // A dropped connection frees the slot, unless the file is already being stored.
+      res.once("close", () => { if (!(req as any).storing) release(); });
+      next();
+    },
     (req, res, next) => upload(req, res, (err: any) => {
       if (!err) return next();
       next(new HttpError(413, err.code === "LIMIT_FILE_SIZE" ? `Each file must be under ${config.maxFileMb} MB` : "Upload failed"));
     }),
     async (req, res) => {
+      (req as any).storing = true;
+      try {
       const order = (req as any).order;
       const file = req.file ?? fail(400, "No file received");
       if ((await db.documents.countDocuments({ orderId: order._id, deletedAt: null })) >= config.maxFilesPerOrder)
@@ -99,6 +135,7 @@ export function publicRoutes(deps: Deps) {
       });
       await db.shops.updateOne({ _id: order.shopId }, { $inc: { storageUsed: file.size } });
       res.status(201).json({ document: { id: docId, name: originalFileName, size: file.size, pageCount } });
+      } finally { (req as any).release(); }
     });
 
   r.delete("/orders/:orderId/documents/:documentId", async (req, res) => {
@@ -119,6 +156,8 @@ export function publicRoutes(deps: Deps) {
     });
     // Retrying a submit whose response was lost returns the same confirmation.
     if (order.status !== "draft") return void res.json({ order: summary(order) });
+    // A file arriving after submit would miss the order, and its delete timer.
+    if (uploading.has(order._id)) fail(409, "A file is still uploading. Please wait and tap Submit again.");
     const v = parse(z.object({
       documentCount: z.number().int().positive(),
       copies: z.number().int().min(1, "Choose at least 1 copy").max(100, "You can ask for up to 100 copies").default(1),

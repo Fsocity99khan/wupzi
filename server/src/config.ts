@@ -13,6 +13,11 @@ export const config = {
   retentionAfterDoneHours: num(env.RETENTION_AFTER_DONE_HOURS, 24),
   /** Hard limit, whatever the order status. */
   retentionMaxDays: num(env.RETENTION_MAX_DAYS, 7),
+  /** Uploads are held in memory, so only a few may run at once. */
+  maxParallelUploads: num(env.MAX_PARALLEL_UPLOADS, 6),
+  maxParallelUploadsPerIp: num(env.MAX_PARALLEL_UPLOADS_PER_IP, 3),
+  /** Upload volume one network may send in 15 minutes. */
+  maxIpUploadMb: num(env.MAX_IP_UPLOAD_MB, 300),
   uploadRateLimit: num(env.UPLOAD_RATE_LIMIT, 30),
   /** No charge, no expiry and no order limit. Set FREE_MODE=false to enforce paid plans. */
   freeMode: env.FREE_MODE !== "false",

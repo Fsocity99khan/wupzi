@@ -36,11 +36,13 @@ export const parse = <T extends z.ZodTypeAny>(schema: T, data: unknown): z.infer
 export const mobile = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number");
 export const password = z.string().min(8, "Use at least 8 characters").max(72);
 
+export const clientIp = (req: Request) =>
+  ipKeyGenerator(String((config.clientIpHeader && req.headers[config.clientIpHeader]) || req.ip || "unknown"));
+
 export const limiter = (limit: number, minutes = 15) =>
   rateLimit({
     windowMs: minutes * 60_000, limit, standardHeaders: true, legacyHeaders: false,
-    keyGenerator: (req) =>
-      ipKeyGenerator(String((config.clientIpHeader && req.headers[config.clientIpHeader]) || req.ip || "unknown")),
+    keyGenerator: clientIp,
     message: { error: "Too many attempts. Try again later." },
   });
 
@@ -51,11 +53,13 @@ export const SESSION_COOKIE = "wupzi_session";
 export function requireAuth(db: Db, role?: "owner" | "admin") {
   return async (req: AuthRequest, _res: Response, next: NextFunction) => {
     const raw = req.cookies?.[SESSION_COOKIE];
-    const session = raw && (await db.sessions.findOne({ _id: sha256(raw) }));
+    const session = typeof raw === "string" && (await db.sessions.findOne({ _id: sha256(raw) }));
     if (!session || session.expiresAt < now()) fail(401, "Please log in");
     const user = await db.users.findOne({ _id: session.userId });
     if (!user?.isActive) fail(401, "Please log in");
     if (role && user.role !== role) fail(403, "Not allowed");
+    // A temporary password given by the admin opens nothing until the owner replaces it.
+    if (role === "owner" && user.mustChangePassword) fail(403, "Change your temporary password first");
     req.user = user;
     next();
   };

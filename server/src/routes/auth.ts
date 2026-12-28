@@ -1,5 +1,6 @@
 import { Router, type Response } from "express";
 import bcrypt from "bcryptjs";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { config } from "../config.js";
 import { AuthRequest, Deps, SESSION_COOKIE, addDays, addHours, fail, id, limiter, mobile, now, parse, password, requireAuth, sha256, token } from "../lib.js";
@@ -48,7 +49,14 @@ export function authRoutes({ db, mail }: Deps) {
     res.status(201).json({ user: publicUser(user) });
   });
 
-  r.post("/login", limiter(10), async (req, res) => {
+  // Also limit guesses per account, so changing IP address does not give unlimited tries.
+  const perAccount = rateLimit({
+    windowMs: 15 * 60_000, limit: 30, skipSuccessfulRequests: true, standardHeaders: false, legacyHeaders: false,
+    keyGenerator: (req) => String(req.body?.email ?? "").trim().toLowerCase().slice(0, 254),
+    message: { error: "Too many attempts. Try again later." },
+  });
+
+  r.post("/login", limiter(10), perAccount, async (req, res) => {
     const v = parse(z.object({ email, password: z.string().max(72) }), req.body);
     const user = await db.users.findOne({ email: v.email });
     // Compare against a dummy hash for unknown emails so timing does not reveal accounts.
@@ -65,6 +73,19 @@ export function authRoutes({ db, mail }: Deps) {
   });
 
   r.get("/me", requireAuth(db), (req: AuthRequest, res) => { res.json({ user: publicUser(req.user) }); });
+
+  r.post("/change-password", limiter(10), requireAuth(db), async (req: AuthRequest, res) => {
+    // The admin uses /admin/account, which asks for a longer password.
+    if (req.user.role !== "owner") fail(403, "Not allowed");
+    const v = parse(z.object({ currentPassword: z.string().max(72), newPassword: password }), req.body);
+    if (!(await bcrypt.compare(v.currentPassword, req.user.passwordHash))) fail(400, "Current password is wrong");
+    if (v.newPassword === v.currentPassword) fail(400, "Choose a different password");
+    await db.users.updateOne({ _id: req.user._id },
+      { $set: { passwordHash: await bcrypt.hash(v.newPassword, 12), mustChangePassword: false, updatedAt: now() } });
+    // Log out every other device
+    await db.sessions.deleteMany({ userId: req.user._id, _id: { $ne: sha256(req.cookies[SESSION_COOKIE]) } });
+    res.json({ ok: true });
+  });
 
   r.post("/forgot-password", limiter(5, 60), async (req, res) => {
     const v = parse(z.object({ email }), req.body);
@@ -85,7 +106,7 @@ export function authRoutes({ db, mail }: Deps) {
     const v = parse(z.object({ token: z.string(), password }), req.body);
     const reset = await db.resets.findOne({ _id: sha256(v.token) });
     if (!reset || reset.expiresAt < now()) fail(400, "This reset link has expired");
-    await db.users.updateOne({ _id: reset.userId }, { $set: { passwordHash: await bcrypt.hash(v.password, 12), updatedAt: now() } });
+    await db.users.updateOne({ _id: reset.userId }, { $set: { passwordHash: await bcrypt.hash(v.password, 12), mustChangePassword: false, updatedAt: now() } });
     await db.resets.deleteMany({ userId: reset.userId });
     await db.sessions.deleteMany({ userId: reset.userId });
     res.json({ message: "Password changed. Please log in." });

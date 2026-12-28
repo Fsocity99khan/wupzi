@@ -15,6 +15,14 @@ export default function Owner() {
   }, []);
   if (!user) return <p className="p-8 text-center">Loading…</p>;
   const logout = () => api("/auth/logout", "POST").then(() => go("/login"));
+  if (user.mustChangePassword) return (
+    <main className="mx-auto max-w-md space-y-3 p-4">
+      <Logo className="block" />
+      <p className="text-sm text-slate-600">You are using a temporary password. Set your own to continue.</p>
+      <ChangePassword done={() => setUser({ ...user, mustChangePassword: false })} />
+      <button onClick={logout} className="cursor-pointer text-sm text-red-700">Logout</button>
+    </main>
+  );
 
   return (
     <div className="min-h-screen md:flex">
@@ -38,11 +46,37 @@ export default function Owner() {
           <Route path="qr" element={<Qr />} />
           <Route path="customers" element={<Customers />} />
           <Route path="storage" element={<StoragePage />} />
-          <Route path="settings" element={<Settings />} />
+          <Route path="settings" element={<div className="space-y-6"><Settings /><ChangePassword /></div>} />
           <Route path="support" element={<Support />} />
         </Routes>
       </main>
     </div>
+  );
+}
+
+function ChangePassword({ done }: { done?: () => void }) {
+  const empty = { currentPassword: "", newPassword: "", repeat: "" };
+  const [v, setV] = useState(empty);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError(""); setNote("");
+    if (v.newPassword !== v.repeat) return setError("The two new passwords do not match.");
+    const { repeat, ...body } = v;
+    await api("/auth/change-password", "POST", body)
+      .then(() => { setV(empty); setNote("Password changed"); done?.(); })
+      .catch((err) => setError(err.message));
+  }
+  return (
+    <form onSubmit={save} className="card max-w-md space-y-3">
+      <h2 className="text-lg font-bold">Change password</h2>
+      {([["currentPassword", "Current password"], ["newPassword", "New password (8+ characters)"], ["repeat", "Repeat new password"]] as const).map(([k, label]) =>
+        <Field key={k} label={label} type="password" required minLength={k === "currentPassword" ? undefined : 8} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />)}
+      <ErrorText>{error}</ErrorText>
+      {note && <p className="text-sm text-green-700">{note}</p>}
+      <button className="btn-primary">Change password</button>
+    </form>
   );
 }
 

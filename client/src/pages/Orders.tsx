@@ -142,7 +142,7 @@ export function OrderDetail() {
                     <button className="btn-ghost !px-3 !py-1" onClick={() => run(print(d))}>Print</button>{" "}</>}
                   <button className="btn-ghost !px-3 !py-1" onClick={() => run(download(d))}>Download</button>{" "}
                   <button className="btn-danger !px-3 !py-1" onClick={() => confirm("Delete this file for good?") && run(api(`/documents/${d._id}`, "DELETE"))}>Delete</button>
-                  {word && <span className="ml-2 text-xs text-slate-500">Download to print</span>}
+                  {word && <span className="ml-2 text-xs text-slate-500">Download to print. Keep Protected View on and do not enable macros.</span>}
                 </>}
               </td>
             </tr>

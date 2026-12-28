@@ -69,9 +69,12 @@ export async function runRetention(deps: Deps) {
   const { db } = deps;
   const stale = await db.orders.find({ status: "draft", createdAt: { $lt: addHours(now(), -1) } }).toArray();
   for (const o of stale) {
+    // One failing delete must not stop the rest of the clean-up.
+    try {
     for (const d of await db.documents.find({ orderId: o._id, deletedAt: null }).toArray()) await deleteDocument(deps, d);
     await db.documents.deleteMany({ orderId: o._id });
     await db.orders.deleteOne({ _id: o._id });
+    } catch (e) { console.error("retention draft", o._id, e); }
   }
   const expired = await db.documents.find({ deletedAt: null, expiresAt: { $lt: now() } }, { limit: 500 }).toArray();
   for (const d of expired) {

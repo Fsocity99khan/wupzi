@@ -23,7 +23,7 @@ export function ownerRoutes(deps: Deps) {
   const { db, storage } = deps;
   const r = Router();
   const owner = requireAuth(db, "owner");
-  const logoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 1024 * 1024, files: 1 } }).single("logo");
+  const logoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 1024 * 1024, files: 1, fields: 0 } }).single("logo");
 
   const myShop = (req: AuthRequest) => db.shops.findOne({ _id: req.user.shopId });
   const shopView = async (shop: any) => {
@@ -225,6 +225,7 @@ export function ownerRoutes(deps: Deps) {
 
   r.get("/documents/:documentId/download", owner, async (req: AuthRequest, res) => {
     const d = await myDoc(req);
+    if ((await myShop(req)).status !== "active") fail(403, "Your shop is suspended");
     if (d.deletedAt || d.expiresAt < now()) fail(410, "This file has been deleted");
     const data = await storage.get(d.storageKey);
     await startDeleteTimer(db, d.orderId); // preview, print and download all come through here

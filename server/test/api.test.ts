@@ -104,7 +104,7 @@ test("upload validation, drafts stay hidden, submission", async () => {
 
   const ok = await up(fileForm("आधार.pdf", await pdf(), "application/pdf"));
   assert.equal(ok.status, 201);
-  assert.equal(ok.body.document.pageCount, 2);
+  assert.equal(ok.body.document.pageCount, null); // PDFs are not parsed on the server
   assert.equal(ok.body.document.name, "आधार.pdf");
   docId = ok.body.document.id;
 
@@ -239,4 +239,34 @@ test("print options are saved and the delete timer starts at the first view", as
   await db.orders.updateOne({ _id: order.orderId }, { $set: { firstViewedAt: new Date(0) } });
   await db.documents.updateOne({ _id: id }, { $set: { expiresAt: new Date(0) } });
   assert.equal((await a("GET", `/documents/${id}/download`)).status, 410);
+});
+
+test("security: temporary passwords, crafted PDFs, parallel uploads and suspended shops", async () => {
+  const owner = client();
+  await owner("POST", "/auth/register", registration("sec"));
+  const shop = (await owner("GET", "/shops/me")).body.shop;
+
+  const reset = await admin("POST", `/admin/shops/${shop._id}/reset-password`);
+  await owner("POST", "/auth/login", { email: "sec@example.com", password: reset.body.password });
+  assert.equal((await owner("GET", "/orders")).status, 403);
+  const changed = await owner("POST", "/auth/change-password", { currentPassword: reset.body.password, newPassword: "brand-new-pass" });
+  assert.equal(changed.status, 200);
+  assert.equal((await owner("GET", "/orders")).status, 200);
+
+  const order = (await anon("POST", `/public/shops/${shop.slug}/orders`, { customerName: "Sec Test", consent: true })).body;
+  const h = { "x-submission-token": order.token };
+  const file = await pdf();
+  const send = () => anon("POST", `/public/orders/${order.orderId}/documents`, fileForm("s.pdf", file, "application/pdf"), h);
+  const both = await Promise.all([send(), send(), send(), send()]);
+  assert.ok(both.some((r) => r.status === 503), "parallel uploads to one order are refused");
+  const ok = both.find((r) => r.status === 201)!;
+  assert.equal(ok.body.document.pageCount, null); // PDFs are not parsed on the server
+  const count = await db.documents.countDocuments({ orderId: order.orderId });
+  await anon("POST", `/public/orders/${order.orderId}/submit`, { documentCount: count }, h);
+
+  await admin("PATCH", `/admin/shops/${shop._id}/status`, { status: "suspended" });
+  assert.equal((await owner("GET", `/documents/${ok.body.document.id}/download`)).status, 403);
+
+  const forged = await anon("GET", "/orders", undefined, { cookie: 'wupzi_session=j%3A%7B%22a%22%3A1%7D' });
+  assert.equal(forged.status, 401);
 });

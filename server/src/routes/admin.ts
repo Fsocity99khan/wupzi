@@ -36,7 +36,7 @@ export function adminRoutes({ db }: Deps) {
   r.post("/shops/:shopId/reset-password", async (req: AuthRequest, res) => {
     const shop = (await db.shops.findOne({ _id: String(req.params.shopId) })) ?? fail(404, "Shop not found");
     const temporary = token().slice(0, 14);
-    await db.users.updateOne({ _id: shop.ownerId }, { $set: { passwordHash: await bcrypt.hash(temporary, 12), updatedAt: now() } });
+    await db.users.updateOne({ _id: shop.ownerId }, { $set: { passwordHash: await bcrypt.hash(temporary, 12), mustChangePassword: true, updatedAt: now() } });
     await db.sessions.deleteMany({ userId: shop.ownerId });
     await audit(db, { shopId: shop._id, userId: req.user._id, action: "password_reset" });
     res.json({ email: (await db.users.findOne({ _id: shop.ownerId }))?.email, password: temporary });

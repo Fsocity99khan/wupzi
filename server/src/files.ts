@@ -1,6 +1,5 @@
 import { extname } from "node:path";
 import { fileTypeFromBuffer } from "file-type";
-import { PDFDocument } from "pdf-lib";
 import { fail } from "./lib.js";
 
 const MIME: Record<string, string> = {
@@ -28,6 +27,7 @@ export async function inspectFile(name: string, declared: string, data: Buffer) 
   if (ext === ".doc") {
     // Legacy Word is an OLE container that must hold a WordDocument stream.
     ok = data.subarray(0, 8).equals(Buffer.from("d0cf11e0a1b11ae1", "hex")) && data.includes(Buffer.from("WordDocument", "utf16le"));
+    if (ok && data.includes(Buffer.from("_VBA_PROJECT", "utf16le"))) fail(415, "Documents containing macros are not accepted");
   } else if (ext === ".docx") {
     ok = data.subarray(0, 4).equals(Buffer.from("504b0304", "hex"))
       && data.includes("[Content_Types].xml") && data.includes("word/document.xml");
@@ -37,12 +37,9 @@ export async function inspectFile(name: string, declared: string, data: Buffer) 
   }
   if (!ok) fail(415, "File content does not match its extension");
 
-  let pageCount: number | null = mime.startsWith("image/") ? 1 : null;
-  if (ext === ".pdf") {
-    try {
-      pageCount = (await PDFDocument.load(data, { ignoreEncryption: true, updateMetadata: false })).getPageCount();
-    } catch { pageCount = null; }
-  }
+  // PDFs are deliberately not parsed here: a tiny crafted file can expand to gigabytes and crash the server.
+  // The shop sees the page count in the preview.
+  const pageCount: number | null = mime.startsWith("image/") ? 1 : null;
   return { mime, pageCount };
 }
 
