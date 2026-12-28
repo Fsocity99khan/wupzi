@@ -1,12 +1,14 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
 import { api, uploadFile, BASE } from "../api";
+import { IdCard, MiniPrint, Passport } from "../studio/Studio";
 import { ErrorText, Field, Logo, printSummary, size, useLoad, when } from "../ui";
 
 interface Item { key: string; file: File; progress: number; state: "ready" | "uploading" | "done" | "failed"; error?: string; serverId?: string }
 
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.doc,.docx";
 // name, size, height of the little sheet drawn on the card
+const SERVICES = [["document", "📄", "Documents"], ["mini", "▦", "Mini print / Collage"], ["idcard", "🪪", "ID card copy"], ["passport", "🧑", "Passport photo"]];
 const PAPERS = [["A4", "210×297 mm", "h-14"], ["A3", "297×420 mm", "h-16"], ["Legal", "8.5×14 in", "h-15"]];
 
 export default function Customer() {
@@ -18,6 +20,8 @@ export default function Customer() {
   const [items, setItems] = useState<Item[]>([]);
   const [step, setStep] = useState<1 | 2>(1);
   const [paper, setPaper] = useState("A4");
+  const [service, setService] = useState("document");
+  const [pieces, setPieces] = useState<number>();
   const [copies, setCopies] = useState("1");
   const [color, setColor] = useState("bw");
   const [sides, setSides] = useState("single");
@@ -39,6 +43,24 @@ export default function Customer() {
       return { key: crypto.getRandomValues(new Uint32Array(2)).join("-"), file, progress: 0, state: problem ? "failed" : "ready", error: problem };
     });
     setItems((all) => [...all, ...next].slice(0, maxFiles));
+  }
+
+  /** A sheet prepared on this phone becomes the one file of the order. */
+  function addSheet(file: File, count?: number) {
+    if (file.size > data.limits.maxFileMb * 1024 * 1024) return setError(`The finished sheet is larger than ${data.limits.maxFileMb} MB. Choose fewer pages.`);
+    setError("");
+    setPieces(count);
+    setItems([{ key: String(Date.now()), file, progress: 0, state: "ready" }]);
+  }
+
+  /** Files belong to one service, so changing it starts the file list again. */
+  function choose(next: string) {
+    if (next === service) return;
+    if (session.current) return setError("Remove the file and submit again, or finish this order first.");
+    setService(next); setItems([]); setError(""); setPieces(undefined);
+    setColor(next === "passport" ? "color" : "bw");
+    if (next === "idcard" || next === "passport") { setPaper("A4"); setSides("single"); }
+    if (next === "mini") setSides("single");
   }
 
   async function remove(item: Item) {
@@ -73,7 +95,7 @@ export default function Customer() {
       }
       if (failed) throw new Error("Some files were not uploaded, so nothing has been sent yet. Remove them or tap Submit to retry.");
       const r = await api(`/public/orders/${orderId}/submit`, "POST", {
-        documentCount: done, paperSize: paper, copies: Number(copies), color, sides, instructions, deleteAfterMinutes: Number(minutes),
+        documentCount: done, service, pieces: service === "passport" ? pieces : undefined, paperSize: paper, copies: Number(copies), color, sides, instructions, deleteAfterMinutes: Number(minutes),
       }, { "x-submission-token": token });
       setReceipt(r.order);
       session.current = null;
@@ -118,12 +140,22 @@ export default function Customer() {
         <form onSubmit={submit} className="space-y-4">
           <button type="button" className="cursor-pointer text-sm font-medium text-blue-700" disabled={busy} onClick={() => setStep(1)}>← {name}</button>
 
-          <div role="radiogroup" aria-label="Paper size">
+          <div role="radiogroup" aria-label="Service" className="grid grid-cols-2 gap-3">
+            {SERVICES.map(([v, icon, text]) => (
+              <label key={v} className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 px-2 py-3 text-center has-focus-visible:ring-2 has-focus-visible:ring-blue-600 ${service === v ? "border-blue-600 bg-blue-50 shadow-md" : "border-slate-200 bg-white"}`}>
+                <input type="radio" name="service" className="sr-only" checked={service === v} disabled={busy} onChange={() => choose(v)} />
+                <span aria-hidden className="text-2xl">{icon}</span>
+                <span className="text-sm font-bold">{text}</span>
+              </label>
+            ))}
+          </div>
+
+          {(service === "document" || service === "mini") && <div role="radiogroup" aria-label="Paper size">
             <p className="mb-2 text-sm font-bold tracking-wide text-slate-600 uppercase">Choose paper size</p>
             <div className="grid grid-cols-3 gap-3">
               {PAPERS.map(([v, mm, h]) => (
                 <label key={v} className={`flex cursor-pointer flex-col items-center rounded-2xl border-2 bg-white px-1 py-3 text-center has-focus-visible:ring-2 has-focus-visible:ring-blue-600 ${paper === v ? "border-blue-600 !bg-blue-50 shadow-md" : "border-slate-200"}`}>
-                  <input type="radio" name="paper" className="sr-only" checked={paper === v} disabled={busy} onChange={() => setPaper(v)} />
+                  <input type="radio" name="paper" className="sr-only" checked={paper === v} disabled={busy} onChange={() => { setPaper(v); if (service === "mini" && !session.current) setItems([]); }} />
                   <span aria-hidden className="flex h-16 items-end">
                     <span className={`flex w-10 flex-col gap-1.5 rounded border-2 px-1.5 pt-2 ${h} ${paper === v ? "border-blue-600" : "border-slate-400"}`}>
                       <i className="h-0.5 bg-slate-300" /><i className="h-0.5 bg-slate-300" /><i className="h-0.5 w-2/3 bg-slate-300" />
@@ -134,7 +166,11 @@ export default function Customer() {
                 </label>
               ))}
             </div>
-          </div>
+          </div>}
+
+          {service === "mini" && <MiniPrint key={paper} paper={paper} onReady={addSheet} />}
+          {service === "idcard" && <IdCard onReady={addSheet} />}
+          {service === "passport" && <Passport onReady={addSheet} />}
 
           <label className="card flex cursor-pointer items-center justify-between !py-3">
             <span className={`text-sm ${color === "bw" ? "font-bold" : "text-slate-500"}`}>Black &amp; white</span>
@@ -146,21 +182,21 @@ export default function Customer() {
           <fieldset className="card space-y-4" disabled={busy}>
             <legend className="sr-only">Print options</legend>
             <Field label="Number of copies" type="number" inputMode="numeric" min={1} max={100} required value={copies} onChange={(e) => setCopies(e.target.value)} />
-            <Choice label="Sides" name="sides" value={sides} onChange={setSides} options={[["single", "Single side"], ["double", "Back to back"]]} />
+            {(service === "document" || service === "mini") && <Choice label="Sides" name="sides" value={sides} onChange={setSides} options={[["single", "Single side"], ["double", "Back to back"]]} />}
             <label className="block text-sm font-medium">Other instructions (optional)
               <textarea className="input mt-1" rows={3} maxLength={500} placeholder="Example: only pages 1 to 3, spiral binding" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
             </label>
             <Choice label="Delete my files after the shop opens or prints them" name="minutes" value={minutes} onChange={setMinutes} options={[["5", "5 min"], ["10", "10 min"], ["15", "15 min"]]} />
           </fieldset>
 
-          <label className="flex cursor-pointer items-center gap-4 rounded-2xl bg-blue-700 p-4 text-white has-focus-visible:ring-2 has-focus-visible:ring-blue-400">
+          {service === "document" && <label className="flex cursor-pointer items-center gap-4 rounded-2xl bg-blue-700 p-4 text-white has-focus-visible:ring-2 has-focus-visible:ring-blue-400">
             <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/20 text-2xl">⇪</span>
             <span>
               <span className="block font-bold">{items.length ? "Add more files or photos" : "Take or upload photo / document"}</span>
               <span className="block text-xs text-blue-100">PDF, JPG, PNG, DOC, DOCX · up to {limits.maxFileMb} MB each</span>
             </span>
             <input type="file" multiple accept={ACCEPT} className="sr-only" disabled={busy} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
-          </label>
+          </label>}
           <ul className="space-y-2">
             {items.map((i) => (
               <li key={i.key} className="card !p-3">

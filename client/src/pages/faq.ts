@@ -4,6 +4,8 @@ export const WHAT_IS_WUPZI =
   "Wupzi is a free QR code document upload and print management web app for Xerox and copy shops in India. A customer scans the shop's QR code, uploads files from their phone, and the order appears on the shop's dashboard ready to print.";
 
 export const FAQ = [
+  { q: "Can customers order passport photos, ID card copies and mini prints?",
+    a: "Yes. The phone prepares a ready-to-print sheet: 6, 12 or 18 passport photos of 35 x 45 mm, the front and back of an ID card on one A4 page, or several pages reduced onto one sheet." },
   { q: "Can customers choose colour, copies and back-to-back printing?",
     a: "Yes. When uploading, the customer picks A4, A3 or Legal paper, the number of copies, black and white or colour, single side or back to back, and can add other instructions." },
   { q: "How do customers send documents to a Xerox shop without WhatsApp?",

@@ -55,5 +55,5 @@ export const Stat = ({ label, value }: { label: string; value: ReactNode }) => (
   <div className="card"><p className="text-sm text-slate-500">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>
 );
 
-export const printSummary = (o?: { paperSize?: string; copies: number; color: string; sides: string }) =>
-  o ? `${o.paperSize ?? "A4"} · ${o.copies} ${o.copies === 1 ? "copy" : "copies"} · ${o.color === "color" ? "Colour" : "Black & white"} · ${o.sides === "double" ? "Back to back" : "Single side"}` : "—";
+export const printSummary = (o?: { service?: string; pieces?: number; paperSize?: string; copies: number; color: string; sides: string }) =>
+  o ? `${o.service === "mini" ? "Mini print · " : o.service === "idcard" ? "ID card copy · " : o.service === "passport" ? `Passport photo${o.pieces ? ` (${o.pieces} pcs)` : ""} · ` : ""}${o.paperSize ?? "A4"} · ${o.copies} ${o.copies === 1 ? "copy" : "copies"} · ${o.color === "color" ? "Colour" : "Black & white"} · ${o.sides === "double" ? "Back to back" : "Single side"}` : "—";
