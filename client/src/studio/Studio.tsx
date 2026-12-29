@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { whiteBackground } from "./cutout";
 import { findCorners, flatten, inset, type Quad } from "./detect";
 import { canvas, jpeg, loadPhoto, PAPER_MM, pdfFile, type Placed } from "./sheets";
 
@@ -113,16 +114,33 @@ export function MiniPrint({ paper, onReady }: { paper: string; onReady: Ready })
 const CARD_MM: [number, number] = [85.6, 54];
 const CARD_PX: [number, number] = [1011, 638]; // 300 dpi
 
+/** Corners found automatically, in the photo's own pixels, or null. */
+function detect(photo: HTMLCanvasElement) {
+  const k = 480 / Math.max(photo.width, photo.height);
+  const [small, g] = canvas(photo.width * k, photo.height * k);
+  g.drawImage(photo, 0, 0, small.width, small.height);
+  const found = findCorners(g.getImageData(0, 0, small.width, small.height));
+  const scale = photo.width / small.width;
+  return found && found.map((p) => ({ x: p.x * scale, y: p.y * scale }));
+}
+
+/** Cuts the card out along the corners and straightens it. */
+function cropCard(photo: HTMLCanvasElement, quad: Quad) {
+  const length = (a: number, b: number) => Math.hypot(quad[a].x - quad[b].x, quad[a].y - quad[b].y);
+  // A card photographed sideways is turned so that its long side is on top.
+  const tall = length(0, 3) + length(1, 2) > length(0, 1) + length(3, 2);
+  const [out, g] = canvas(...CARD_PX);
+  const pixels = g.createImageData(out.width, out.height);
+  const source = photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height);
+  flatten(source, tall ? [quad[3], quad[0], quad[1], quad[2]] : quad, pixels);
+  g.putImageData(pixels, 0, 0);
+  return out;
+}
 /** Shows the photo with four corners the customer can drag. */
-function CornerEditor({ photo, onDone, onCancel }: { photo: HTMLCanvasElement; onDone: (card: HTMLCanvasElement) => void; onCancel: () => void }) {
-  const [start] = useState(() => {
-    const k = 320 / Math.max(photo.width, photo.height);
-    const [small, g] = canvas(photo.width * k, photo.height * k);
-    g.drawImage(photo, 0, 0, small.width, small.height);
-    const found = findCorners(g.getImageData(0, 0, small.width, small.height));
-    const scale = photo.width / small.width;
-    return { found: !!found, quad: found ? found.map((p) => ({ x: p.x * scale, y: p.y * scale })) : inset(photo.width, photo.height) };
-  });
+function CornerEditor({ photo, initial, onDone, onCancel }: {
+  photo: HTMLCanvasElement; initial: Quad | null; onDone: (card: HTMLCanvasElement) => void; onCancel: () => void;
+}) {
+  const [start] = useState(() => ({ found: !!initial, quad: initial ?? inset(photo.width, photo.height) }));
   const [quad, setQuad] = useState<Quad>(start.quad);
   const [src] = useState(() => photo.toDataURL("image/jpeg", 0.8));
   const svg = useRef<SVGSVGElement>(null);
@@ -138,21 +156,11 @@ function CornerEditor({ photo, onDone, onCancel }: { photo: HTMLCanvasElement; o
     setQuad((q) => q.map((p, i) => (i === dragging.current ? { x, y } : p)));
   }
 
-  const crop = () => run(async () => {
-    const length = (a: number, b: number) => Math.hypot(quad[a].x - quad[b].x, quad[a].y - quad[b].y);
-    // A card photographed sideways is turned so that its long side is on top.
-    const tall = length(0, 3) + length(1, 2) > length(0, 1) + length(3, 2);
-    const [out, g] = canvas(...CARD_PX);
-    const pixels = g.createImageData(out.width, out.height);
-    const source = photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height);
-    flatten(source, tall ? [quad[3], quad[0], quad[1], quad[2]] : quad, pixels);
-    g.putImageData(pixels, 0, 0);
-    onDone(out);
-  });
+  const crop = () => run(async () => onDone(cropCard(photo, quad)));
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-slate-600">{start.found ? "Card found. Drag a dot if a corner is wrong." : "Drag the four dots to the corners of your card."}</p>
+      <p className="text-xs text-slate-600">{start.found ? "Drag a dot if a corner is wrong." : "Drag the four dots to the corners of your card."}</p>
       <svg ref={svg} viewBox={`0 0 ${photo.width} ${photo.height}`} className="w-full touch-none rounded-lg bg-slate-900"
         onPointerMove={move} onPointerUp={() => (dragging.current = -1)} onPointerCancel={() => (dragging.current = -1)}>
         <image href={src} width={photo.width} height={photo.height} />
@@ -163,7 +171,7 @@ function CornerEditor({ photo, onDone, onCancel }: { photo: HTMLCanvasElement; o
         ))}
       </svg>
       <div className="flex gap-2">
-        <button type="button" className="btn-ghost flex-1" onClick={onCancel}>Retake</button>
+        <button type="button" className="btn-ghost flex-1" onClick={onCancel}>Cancel</button>
         <button type="button" className="btn-primary flex-1" disabled={busy} onClick={crop}>{busy ? "Cropping…" : "Use this"}</button>
       </div>
       <Problem text={error} />
@@ -173,8 +181,16 @@ function CornerEditor({ photo, onDone, onCancel }: { photo: HTMLCanvasElement; o
 
 function Side({ title, card, onChange }: { title: string; card?: HTMLCanvasElement; onChange: (c?: HTMLCanvasElement) => void }) {
   const [photo, setPhoto] = useState<HTMLCanvasElement>();
-  const { error, run } = useTask();
-  const pick = (files: File[]) => run(async () => { setPhoto(await loadPhoto(files[0], 1600)); onChange(undefined); });
+  const [corners, setCorners] = useState<Quad | null>(null);
+  const [editing, setEditing] = useState(false);
+  const { busy, error, run } = useTask();
+  // Crop and straighten straight away; ask for the corners only when they cannot be found.
+  const pick = (files: File[]) => run(async () => {
+    const next = await loadPhoto(files[0], 1600);
+    const found = detect(next);
+    setPhoto(next); setCorners(found); setEditing(!found);
+    onChange(found ? cropCard(next, found) : undefined);
+  });
   const preview = card?.toDataURL("image/jpeg", 0.8);
 
   function turn() {
@@ -186,13 +202,17 @@ function Side({ title, card, onChange }: { title: string; card?: HTMLCanvasEleme
   return (
     <div className="card space-y-2">
       <p className="text-sm font-bold">{title}</p>
-      {photo ? <CornerEditor photo={photo} onCancel={() => setPhoto(undefined)} onDone={(c) => { setPhoto(undefined); onChange(c); }} /> : <>
+      {busy && <p className="text-xs text-slate-600">Cropping…</p>}
+      {editing && photo ? <CornerEditor photo={photo} initial={corners} onCancel={() => setEditing(false)} onDone={(c) => { setEditing(false); onChange(c); }} /> : <>
         {preview && <img src={preview} alt={`${title} of your card`} className="w-full rounded-lg border border-slate-200" />}
         <div className="flex gap-2">
           <Picker label={card ? "Retake" : "📷 Camera"} capture="environment" onPick={pick} />
           <Picker label="Gallery" onPick={pick} />
-          {card && <button type="button" className="btn-ghost" onClick={turn}>Turn 180°</button>}
         </div>
+        {card && <div className="flex gap-2">
+          <button type="button" className="btn-ghost flex-1" onClick={() => setEditing(true)}>Adjust corners</button>
+          <button type="button" className="btn-ghost flex-1" onClick={turn}>Turn 180°</button>
+        </div>}
       </>}
       <Problem text={error} />
     </div>
@@ -236,9 +256,14 @@ export function Passport({ onReady }: { onReady: Ready }) {
   const [zoom, setZoom] = useState(1);
   const [at, setAt] = useState({ x: 0.5, y: 0.5 });
   const [count, setCount] = useState(12);
+  const [plain, setPlain] = useState<HTMLCanvasElement>(); // the same photo on white
+  const [useWhite, setUseWhite] = useState(true);
+  const [note, setNote] = useState("");
   const view = useRef<HTMLCanvasElement>(null);
   const last = useRef<{ x: number; y: number }>(undefined);
   const { busy, error, run } = useTask();
+
+  const shown = useWhite && plain ? plain : photo;
 
   /** The part of the photo inside the 35 x 45 frame. */
   const region = (p: HTMLCanvasElement) => {
@@ -247,10 +272,16 @@ export function Passport({ onReady }: { onReady: Ready }) {
   };
 
   useEffect(() => {
-    if (photo && view.current) view.current.getContext("2d")!.drawImage(photo, ...region(photo), 0, 0, ...PHOTO_PX);
-  }, [photo, zoom, at]);
+    if (shown && view.current) view.current.getContext("2d")!.drawImage(shown, ...region(shown), 0, 0, ...PHOTO_PX);
+  }, [shown, zoom, at]);
 
-  const pick = (files: File[]) => run(async () => { setPhoto(await loadPhoto(files[0])); setZoom(1); setAt({ x: 0.5, y: 0.5 }); });
+  const pick = (files: File[]) => run(async () => {
+    const next = await loadPhoto(files[0], 1400);
+    setPhoto(next); setPlain(undefined); setNote(""); setZoom(1); setAt({ x: 0.5, y: 0.5 });
+    const cut = await whiteBackground(next).catch(() => undefined);
+    if (cut) setPlain(cut);
+    else setNote(cut === null ? "No face found, so the background was not changed." : "The background could not be changed on this phone. Use a photo taken against a white wall.");
+  });
 
   function move(e: PointerEvent<HTMLCanvasElement>) {
     if (!last.current || !photo) return;
@@ -264,7 +295,7 @@ export function Passport({ onReady }: { onReady: Ready }) {
 
   const make = () => run(async () => {
     const [out, g] = canvas(...PHOTO_PX);
-    g.drawImage(photo!, ...region(photo!), 0, 0, ...PHOTO_PX);
+    g.drawImage(shown!, ...region(shown!), 0, 0, ...PHOTO_PX);
     const [w, h] = PHOTO_MM, cols = COLUMNS[count], gap = 3;
     const left = (PAPER_MM.A4[0] - cols * w - (cols - 1) * gap) / 2;
     const places = Array.from({ length: count }, (_, i) => ({
@@ -286,11 +317,16 @@ export function Passport({ onReady }: { onReady: Ready }) {
             onPointerMove={move} onPointerUp={() => (last.current = undefined)} onPointerCancel={() => (last.current = undefined)} />
           <span aria-hidden className="pointer-events-none absolute top-[10%] left-[22%] h-[62%] w-[56%] rounded-[50%] border-2 border-dashed border-white/80" />
         </div>
+        {busy && <p className="text-center text-xs font-semibold text-blue-700">Making the background white…</p>}
+        {plain && <label className="flex items-center justify-center gap-2 text-sm">
+          <input type="checkbox" checked={useWhite} onChange={(e) => setUseWhite(e.target.checked)} /> White background
+        </label>}
+        {note && <p className="text-center text-xs text-amber-700">{note}</p>}
         <label className="block text-sm font-medium">Zoom
           <input type="range" min={1} max={4} step={0.05} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="mt-1 w-full" />
         </label>
-        <p className="text-xs text-slate-500">Drag and zoom so that your face fills the dotted oval. Use a plain, light background.</p>
-      </> : <p className="text-xs text-slate-500">Passport size is 35 × 45 mm. Take a front-facing photo against a plain, light wall.</p>}
+        <p className="text-xs text-slate-500">Drag and zoom so that your face fills the dotted oval.</p>
+      </> : <p className="text-xs text-slate-500">Passport size is 35 × 45 mm. Take a front-facing photo. The background is made white for you.</p>}
       <p className="text-sm font-medium">How many photos?</p>
       <Pills value={count} onChange={setCount} options={[6, 12, 18]} />
       <button type="button" className="btn-primary w-full" disabled={busy || !photo} onClick={make}>{busy ? "Preparing…" : `Add ${count} photos to order`}</button>

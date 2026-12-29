@@ -18,6 +18,7 @@ export function createApp(deps: Deps) {
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {
+        "script-src": ["'self'", "'wasm-unsafe-eval'"], // for the on-phone background removal
         "img-src": ["'self'", "data:", "blob:"],
         "frame-src": ["'self'", "blob:"],
         "worker-src": ["'self'", "blob:"],
