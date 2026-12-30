@@ -303,3 +303,15 @@ test("invoices add up to revenue, stay private to the shop, and an order is bill
   assert.equal((await owner("POST", "/invoices", forOrder)).status, 409);
   assert.equal((await owner("PATCH", "/shops/me", { language: "hi" })).body.shop.language, "hi");
 });
+
+test("the price list is saved per shop, only for real services, and never shown to customers", async () => {
+  const owner = client();
+  await owner("POST", "/auth/register", registration("rates"));
+  const prices = { "A4-bw-single": 2, "A4-bw-double": 3, "idcard-color": 20, "passport-12": 80 };
+  const saved = await owner("PATCH", "/shops/me", { prices });
+  assert.deepEqual(saved.body.shop.prices, prices);
+  assert.equal((await owner("PATCH", "/shops/me", { prices: { "A5-bw-single": 2 } })).status, 400);
+  assert.equal((await owner("PATCH", "/shops/me", { prices: { "A4-bw-single": -2 } })).status, 400);
+  const open = await anon("GET", `/public/shops/${saved.body.shop.slug}`);
+  assert.equal(JSON.stringify(open.body).includes("passport-12"), false);
+});

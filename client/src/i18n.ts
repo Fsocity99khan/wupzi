@@ -56,6 +56,11 @@ const HI: Record<string, string> = {
   "Delete this invoice? It will be removed from your revenue.": "यह बिल हटाएँ? यह कमाई से भी हट जाएगा।",
   "← Revenue": "← कमाई", "Print / Save as PDF": "प्रिंट / PDF सेव करें", "Bill to": "ग्राहक", "Thank you!": "धन्यवाद!",
   "Example: colour print, spiral binding": "जैसे: कलर प्रिंट, स्पाइरल बाइंडिंग",
+  // price list
+  "Price list": "रेट लिस्ट", "Enter your rates in rupees. Invoices for orders fill in from this list. Leave a box empty if you do not offer it.": "अपने रेट रुपये में भरें। ऑर्डर के बिल में रेट इसी लिस्ट से भर जाएँगे। जो सेवा आप नहीं देते, वह खाली छोड़ें।",
+  "Documents and mini print": "दस्तावेज़ और मिनी प्रिंट", "Single side is the rate for one page. Back to back is the rate for one sheet with both sides printed.": "एक तरफ़ का रेट एक पेज का है। दोनों तरफ़ का रेट एक शीट का है जिसके दोनों ओर प्रिंट हो।",
+  "per copy": "प्रति कॉपी", "per set": "प्रति सेट", "{n} photos": "{n} फ़ोटो", "Add from price list": "रेट लिस्ट से जोड़ें", "Set your price list": "अपनी रेट लिस्ट बनाएँ",
+  "The page count is not known for this order. Check the quantity.": "इस ऑर्डर के पेज की संख्या पता नहीं है। मात्रा जाँच लें।",
   // QR
   "Download PDF": "PDF डाउनलोड करें",
   "Copy link": "लिंक कॉपी करें", "Copied": "कॉपी हो गया", "Regenerate": "नया QR बनाएँ", "Old posters and cards will stop working. Create a new QR code?": "पुराने पोस्टर और कार्ड काम करना बंद कर देंगे। नया QR कोड बनाएँ?",

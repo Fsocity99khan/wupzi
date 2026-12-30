@@ -168,6 +168,8 @@ export function publicRoutes(deps: Deps) {
       sides: z.enum(["single", "double"]).default("single"),
       instructions: z.string().trim().max(500, "Keep instructions under 500 characters").default(""),
       deleteAfterMinutes: z.union([z.literal(5), z.literal(10), z.literal(15)]).default(15),
+      // Counted on the customer's phone, only to pre-fill the bill. The owner can change it.
+      filePages: z.array(z.number().int().min(1).max(5000)).max(50).optional(),
     }), req.body);
     const { documentCount: expected, deleteAfterMinutes, ...printOptions } = v;
     const count = await db.documents.countDocuments({ orderId: order._id, deletedAt: null });

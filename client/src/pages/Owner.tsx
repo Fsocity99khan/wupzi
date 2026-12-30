@@ -5,6 +5,7 @@ import { api, BASE } from "../api";
 import { Badge, ErrorText, Field, Logo, Stat, Table, Tabs, rupees, size, useLoad, when } from "../ui";
 import { setLang, t, useLang } from "../i18n";
 import { InvoicePage, NewInvoice, Revenue } from "./Revenue";
+import PriceList from "./PriceList";
 import { OrderDetail, OrderList } from "./Orders";
 
 const NAV = [["", "Dashboard"], ["orders", "Orders"], ["revenue", "Revenue"], ["qr", "QR Code"], ["settings", "Settings"]];
@@ -125,8 +126,8 @@ function SettingsPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t("Settings")}</h1>
-      <Tabs value={tab} onChange={setTab} options={[["shop", "Shop"], ["storage", "Storage"], ["password", "Password"], ["help", "Help"]]} />
-      {tab === "storage" ? <StoragePage /> : tab === "password" ? <ChangePassword /> : tab === "help" ? <Support /> : <><LanguageSwitch /><Settings /></>}
+      <Tabs value={tab} onChange={setTab} options={[["shop", "Shop"], ["prices", "Price list"], ["storage", "Storage"], ["password", "Password"], ["help", "Help"]]} />
+      {tab === "prices" ? <PriceList /> : tab === "storage" ? <StoragePage /> : tab === "password" ? <ChangePassword /> : tab === "help" ? <Support /> : <><LanguageSwitch /><Settings /></>}
     </div>
   );
 }

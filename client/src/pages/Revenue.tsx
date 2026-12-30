@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { locale, t } from "../i18n";
-import { ErrorText, Field, Stat, Table, printSummary, rupees, useLoad } from "../ui";
+import { orderLine, priceList } from "../prices";
+import { ErrorText, Field, Stat, Table, rupees, useLoad } from "../ui";
 
 const date = (d: string) => new Date(d).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
 const METHODS = [["cash", "Cash"], ["upi", "UPI"], ["card", "Card"]];
@@ -61,7 +62,7 @@ export function Revenue() {
   );
 }
 
-/** A blank bill, or one filled from an order. The owner types the rate: the app keeps no price list. */
+/** A blank bill, or one filled from an order and the shop's price list. Every value can be changed. */
 export function NewInvoice() {
   const [params] = useSearchParams();
   const orderId = params.get("order") ?? undefined;
@@ -73,14 +74,28 @@ export function NewInvoice() {
   const [method, setMethod] = useState("cash");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checkPages, setCheckPages] = useState(false);
+  const shop = useLoad(() => api("/shops/me"));
+  const rates = priceList(shop.data?.shop.prices ?? {});
 
   useEffect(() => {
     if (!orderId) return;
-    api(`/orders/${orderId}`).then(({ order }) => {
+    Promise.all([api(`/orders/${orderId}`), api("/shops/me")]).then(([{ order }, { shop }]) => {
       setName(order.customerName); setMobile(order.customerMobile ?? "");
-      setItems([{ description: printSummary(order.printOptions).slice(0, 120), qty: String(order.printOptions?.copies ?? 1), rate: "" }]);
+      if (!order.printOptions) return;
+      const { checkPages, ...line } = orderLine(order.printOptions, shop.prices ?? {});
+      setItems([line]);
+      setCheckPages(checkPages);
     }).catch((e) => setError(e.message));
   }, [orderId]);
+
+  /** Fills the empty first line, or adds a new one. */
+  function addRate(index: string) {
+    const picked = rates[Number(index)];
+    if (!picked) return;
+    const line = { description: picked.description, qty: "1", rate: String(picked.rate) };
+    setItems(items.length === 1 && !items[0].description && !items[0].rate ? [line] : [...items, line].slice(0, 20));
+  }
 
   const change = (n: number, key: string, value: string) => setItems(items.map((i, k) => (k === n ? { ...i, [key]: value } : i)));
   const total = items.reduce((sum, i) => sum + Math.round((Number(i.rate) || 0) * 100) * (Number(i.qty) || 0), 0);
@@ -106,6 +121,13 @@ export function NewInvoice() {
         <Field label="Mobile number (optional)" inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={customerMobile} onChange={(e) => setMobile(e.target.value)} />
       </div>
       <div className="card space-y-3">
+        {checkPages && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{t("The page count is not known for this order. Check the quantity.")}</p>}
+        {rates.length > 0 ? (
+          <select className="input" aria-label={t("Add from price list")} value="" onChange={(e) => addRate(e.target.value)}>
+            <option value="">{t("Add from price list")}</option>
+            {rates.map((r, n) => <option key={n} value={n}>{r.description} · ₹{r.rate}</option>)}
+          </select>
+        ) : shop.data && <p className="text-sm text-slate-500"><Link className="text-blue-700 underline" to="/app/settings?tab=prices">{t("Set your price list")}</Link></p>}
         {items.map((i, n) => (
           <div key={n} className="grid grid-cols-[1fr_1fr_auto] gap-2 sm:grid-cols-[1fr_5rem_7rem_auto]">
             <input className="input col-span-3 sm:col-span-1" required maxLength={120} aria-label={t("Item")} placeholder={t("Example: colour print, spiral binding")} value={i.description} onChange={(e) => change(n, "description", e.target.value)} />

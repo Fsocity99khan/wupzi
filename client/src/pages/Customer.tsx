@@ -99,7 +99,9 @@ export default function Customer() {
         }
       }
       if (failed) throw new Error("Some files were not uploaded, so nothing has been sent yet. Remove them or tap Submit to retry.");
+      const filePages = service === "document" || service === "mini" ? await countPages(items.map((i) => i.file)) : undefined;
       const r = await api(`/public/orders/${orderId}/submit`, "POST", {
+        filePages,
         documentCount: done, service, pieces: service === "passport" ? pieces : undefined, paperSize: paper, copies: Number(copies), color, sides, instructions, deleteAfterMinutes: Number(minutes),
       }, { "x-submission-token": token });
       setReceipt(r.order);
@@ -227,6 +229,21 @@ export default function Customer() {
       )}
     </Shell>
   );
+}
+
+/** Pages in each file, so the shop's bill can fill itself. Undefined when any file cannot be counted (Word, or a damaged PDF). */
+async function countPages(files: File[]) {
+  try {
+    const pages: number[] = [];
+    for (const f of files) {
+      if (/\.(jpe?g|png)$/i.test(f.name)) pages.push(1);
+      else if (/\.pdf$/i.test(f.name)) {
+        const { PDFDocument } = await import("pdf-lib");
+        pages.push((await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true, updateMetadata: false })).getPageCount());
+      } else return undefined;
+    }
+    return pages.every((n) => n >= 1 && n <= 5000) ? pages : undefined;
+  } catch { return undefined; }
 }
 
 function Choice({ label, name, value, onChange, options }: { label: string; name: string; value: string; onChange: (v: string) => void; options: string[][] }) {

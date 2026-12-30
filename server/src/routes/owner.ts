@@ -43,6 +43,8 @@ export function ownerRoutes(deps: Deps) {
     pincode: z.string().regex(/^\d{6}$/), mobile, email: z.string().email(),
     openingHours: z.string().max(100), welcomeMessage: z.string().max(200),
     showContact: z.boolean(), acceptingOrders: z.boolean(), language: z.enum(["en", "hi"]),
+    // Rates in rupees. Only the services the app offers can have one.
+    prices: z.record(z.string().regex(/^((A4|A3|Legal)-(bw|color)-(single|double)|idcard-(bw|color)|passport-(6|12|18))$/), z.number().min(0).max(100_000)),
   }).partial().strict();
 
   for (const path of ["/shops/me", "/shops/settings"]) {

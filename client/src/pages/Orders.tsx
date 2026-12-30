@@ -121,6 +121,7 @@ export function OrderDetail() {
       <div className="card space-y-2">
         <h2 className="font-semibold">{t("Print instructions")}</h2>
         <p className="text-base font-bold">{printSummary(order.printOptions)}</p>
+        {order.printOptions?.filePages && <p className="text-sm">{t("Pages")}: <b>{order.printOptions.filePages.reduce((n: number, p: number) => n + p, 0)}</b></p>}
         {order.printOptions?.instructions && <p className="rounded-lg bg-amber-50 p-3 text-sm whitespace-pre-wrap text-amber-900">{order.printOptions.instructions}</p>}
         {(order.printOptions?.service === "idcard" || order.printOptions?.service === "passport") && <p className="text-sm font-semibold text-red-700">{t('Ready to print. Choose "Actual size" or 100% so the size stays correct.')}</p>}
         {order.printOptions && <p className="text-xs text-slate-500">{t("Set paper size, copies, colour and sides in the print window before printing.")}</p>}
