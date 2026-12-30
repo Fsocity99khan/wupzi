@@ -57,7 +57,7 @@ const HI: Record<string, string> = {
   "← Revenue": "← कमाई", "Print / Save as PDF": "प्रिंट / PDF सेव करें", "Bill to": "ग्राहक", "Thank you!": "धन्यवाद!",
   "Example: colour print, spiral binding": "जैसे: कलर प्रिंट, स्पाइरल बाइंडिंग",
   // QR
-  "Poster (PDF)": "पोस्टर (PDF)", "Ink-saving poster": "कम स्याही वाला पोस्टर", "Business cards (PDF)": "विज़िटिंग कार्ड (PDF)", "QR image (PNG)": "QR फ़ोटो (PNG)",
+  "Download PDF": "PDF डाउनलोड करें",
   "Copy link": "लिंक कॉपी करें", "Copied": "कॉपी हो गया", "Regenerate": "नया QR बनाएँ", "Old posters and cards will stop working. Create a new QR code?": "पुराने पोस्टर और कार्ड काम करना बंद कर देंगे। नया QR कोड बनाएँ?",
   // settings
   "Shop": "दुकान", "Storage": "स्टोरेज", "Password": "पासवर्ड", "Help": "मदद", "Language": "भाषा",

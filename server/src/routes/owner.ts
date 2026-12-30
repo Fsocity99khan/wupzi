@@ -73,7 +73,12 @@ export function ownerRoutes(deps: Deps) {
     if (req.query.format === "png") return void res.attachment("wupzi-qr.png").send(await qrPng(url));
     if (req.query.format === "pdf") {
       const png = await qrPng(url);
-      return void pdf(res, "wupzi-poster.pdf", (doc) => poster(doc, png, shop.shopName, url, req.query.light === "1"));
+      // One download: the counter poster, then a sheet of business cards.
+      return void pdf(res, "wupzi-qr.pdf", (doc) => {
+        poster(doc, png, shop.shopName, url, req.query.light === "1");
+        doc.addPage();
+        cards(doc, png, shop.shopName);
+      });
     }
     if (req.query.format === "cards") {
       const png = await qrPng(url);

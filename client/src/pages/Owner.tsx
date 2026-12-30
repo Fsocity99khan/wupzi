@@ -178,10 +178,7 @@ function Qr() {
         </div>
         <p className="text-sm break-all text-slate-600">{data.url}</p>
         <div className="flex flex-wrap justify-center gap-2">
-          <a className="btn-primary" href={`${BASE}/shops/qr?format=pdf`}>{t("Poster (PDF)")}</a>
-          <a className="btn-ghost" href={`${BASE}/shops/qr?format=pdf&light=1`}>{t("Ink-saving poster")}</a>
-          <a className="btn-primary" href={`${BASE}/shops/qr?format=cards`}>{t("Business cards (PDF)")}</a>
-          <a className="btn-ghost" href={`${BASE}/shops/qr?format=png`}>{t("QR image (PNG)")}</a>
+          <a className="btn-primary" href={`${BASE}/shops/qr?format=pdf`}>{t("Download PDF")}</a>
           <button className="btn-ghost" onClick={() => navigator.clipboard.writeText(data.url).then(() => setCopied(true))}>{t(copied ? "Copied" : "Copy link")}</button>
           <button className="btn-danger" onClick={regenerate}>{t("Regenerate")}</button>
         </div>
