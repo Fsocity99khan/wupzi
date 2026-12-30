@@ -270,3 +270,36 @@ test("security: temporary passwords, crafted PDFs, parallel uploads and suspende
   const forged = await anon("GET", "/orders", undefined, { cookie: 'wupzi_session=j%3A%7B%22a%22%3A1%7D' });
   assert.equal(forged.status, 401);
 });
+
+test("invoices add up to revenue, stay private to the shop, and an order is billed once", async () => {
+  const owner = client(), other = client();
+  await owner("POST", "/auth/register", registration("bill"));
+  await other("POST", "/auth/register", registration("bill2"));
+  const line = { description: "Black and white print", qty: 3, rate: 2.5 };
+
+  const paid = await owner("POST", "/invoices", { customerName: "Walk In", items: [line] });
+  assert.equal(paid.status, 201);
+  assert.equal(paid.body.invoice.total, 750);
+  assert.equal(paid.body.invoice.number, "INV-0001");
+  const due = await owner("POST", "/invoices", { customerName: "Later Pay", items: [{ ...line, qty: 1, rate: 10 }], paid: false });
+
+  let rev = (await owner("GET", "/revenue")).body;
+  assert.deepEqual([rev.today, rev.month, rev.unpaid, rev.days.length, rev.days[6].total], [750, 750, 1000, 7, 750]);
+  await owner("PATCH", `/invoices/${due.body.invoice._id}`, { paid: true, method: "upi" });
+  rev = (await owner("GET", "/revenue")).body;
+  assert.deepEqual([rev.today, rev.unpaid], [1750, 0]);
+
+  assert.equal((await other("GET", `/invoices/${paid.body.invoice._id}`)).status, 404);
+  assert.equal((await other("DELETE", `/invoices/${paid.body.invoice._id}`)).status, 404);
+  assert.equal((await other("GET", "/revenue")).body.month, 0);
+  assert.equal((await other("POST", "/invoices", { customerName: "X Y", orderId, items: [line] })).status, 404);
+  assert.equal((await owner("POST", "/invoices", { customerName: "X Y", items: [{ ...line, rate: -1 }] })).status, 400);
+  assert.equal((await owner("POST", "/invoices", { customerName: "X Y", items: [line], shopId: "x" })).status, 400);
+
+  const shop = await db.shops.findOne({ email: "bill@example.com" });
+  await db.orders.insertOne({ _id: "bill-order", shopId: shop._id, status: "new" });
+  const forOrder = { customerName: "Asha", orderId: "bill-order", items: [line] };
+  assert.equal((await owner("POST", "/invoices", forOrder)).status, 201);
+  assert.equal((await owner("POST", "/invoices", forOrder)).status, 409);
+  assert.equal((await owner("PATCH", "/shops/me", { language: "hi" })).body.shop.language, "hi");
+});

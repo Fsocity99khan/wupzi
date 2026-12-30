@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { t } from "../i18n";
 import { whiteBackground } from "./cutout";
 import { findCorners, flatten, inset, type Quad } from "./detect";
 import { canvas, jpeg, loadPhoto, PAPER_MM, pdfFile, type Placed } from "./sheets";
@@ -17,14 +18,14 @@ function useTask() {
   };
   return { busy, error, run };
 }
-const Problem = ({ text }: { text: string }) => (text ? <p role="alert" className="text-sm text-red-600">{text}</p> : null);
+const Problem = ({ text }: { text: string }) => (text ? <p role="alert" className="text-sm text-red-600">{t(text)}</p> : null);
 
 function Picker({ label, accept = "image/jpeg,image/png", capture, multiple, onPick }: {
   label: string; accept?: string; capture?: "user" | "environment"; multiple?: boolean; onPick: (files: File[]) => void;
 }) {
   return (
     <label className="btn-ghost flex-1 cursor-pointer text-center">
-      {label}
+      {t(label)}
       <input type="file" className="sr-only" accept={accept} capture={capture} multiple={multiple}
         onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) onPick(files); }} />
     </label>
@@ -99,7 +100,7 @@ export function MiniPrint({ paper, onReady }: { paper: string; onReady: Ready })
 
   return (
     <div className="card space-y-3">
-      <p className="text-sm font-medium">Pages on each sheet</p>
+      <p className="text-sm font-medium">{t("Pages on each sheet")}</p>
       <Pills value={per} onChange={setPer} options={[2, 4, 6, 9]} />
       <div className="flex">
         <Picker label={busy ? "Preparing…" : "Choose PDF or photos"} accept=".pdf,image/jpeg,image/png" multiple onPick={make} />
@@ -160,7 +161,7 @@ function CornerEditor({ photo, initial, onDone, onCancel }: {
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-slate-600">{start.found ? "Drag a dot if a corner is wrong." : "Drag the four dots to the corners of your card."}</p>
+      <p className="text-xs text-slate-600">{t(start.found ? "Drag a dot if a corner is wrong." : "Drag the four dots to the corners of your card.")}</p>
       <svg ref={svg} viewBox={`0 0 ${photo.width} ${photo.height}`} className="w-full touch-none rounded-lg bg-slate-900"
         onPointerMove={move} onPointerUp={() => (dragging.current = -1)} onPointerCancel={() => (dragging.current = -1)}>
         <image href={src} width={photo.width} height={photo.height} />
@@ -171,8 +172,8 @@ function CornerEditor({ photo, initial, onDone, onCancel }: {
         ))}
       </svg>
       <div className="flex gap-2">
-        <button type="button" className="btn-ghost flex-1" onClick={onCancel}>Cancel</button>
-        <button type="button" className="btn-primary flex-1" disabled={busy} onClick={crop}>{busy ? "Cropping…" : "Use this"}</button>
+        <button type="button" className="btn-ghost flex-1" onClick={onCancel}>{t("Cancel")}</button>
+        <button type="button" className="btn-primary flex-1" disabled={busy} onClick={crop}>{t(busy ? "Cropping…" : "Use this")}</button>
       </div>
       <Problem text={error} />
     </div>
@@ -201,17 +202,17 @@ function Side({ title, card, onChange }: { title: string; card?: HTMLCanvasEleme
 
   return (
     <div className="card space-y-2">
-      <p className="text-sm font-bold">{title}</p>
-      {busy && <p className="text-xs text-slate-600">Cropping…</p>}
+      <p className="text-sm font-bold">{t(title)}</p>
+      {busy && <p className="text-xs text-slate-600">{t("Cropping…")}</p>}
       {editing && photo ? <CornerEditor photo={photo} initial={corners} onCancel={() => setEditing(false)} onDone={(c) => { setEditing(false); onChange(c); }} /> : <>
-        {preview && <img src={preview} alt={`${title} of your card`} className="w-full rounded-lg border border-slate-200" />}
+        {preview && <img src={preview} alt={t("{title} of your card", { title: t(title) })} className="w-full rounded-lg border border-slate-200" />}
         <div className="flex gap-2">
           <Picker label={card ? "Retake" : "📷 Camera"} capture="environment" onPick={pick} />
           <Picker label="Gallery" onPick={pick} />
         </div>
         {card && <div className="flex gap-2">
-          <button type="button" className="btn-ghost flex-1" onClick={() => setEditing(true)}>Adjust corners</button>
-          <button type="button" className="btn-ghost flex-1" onClick={turn}>Turn 180°</button>
+          <button type="button" className="btn-ghost flex-1" onClick={() => setEditing(true)}>{t("Adjust corners")}</button>
+          <button type="button" className="btn-ghost flex-1" onClick={turn}>{t("Turn 180°")}</button>
         </div>}
       </>}
       <Problem text={error} />
@@ -234,11 +235,11 @@ export function IdCard({ onReady }: { onReady: Ready }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-slate-500">Put the card on a plain table of a different colour, and keep all four corners in the photo.</p>
+      <p className="text-xs text-slate-500">{t("Put the card on a plain table of a different colour, and keep all four corners in the photo.")}</p>
       <Side title="Front side" card={front} onChange={setFront} />
       <Side title="Back side" card={back} onChange={setBack} />
       <button type="button" className="btn-primary w-full" disabled={busy || !front} onClick={make}>
-        {busy ? "Preparing…" : back ? "Add front and back to order" : "Add front only to order"}
+        {t(busy ? "Preparing…" : back ? "Add front and back to order" : "Add front only to order")}
       </button>
       <Problem text={error} />
     </div>
@@ -317,19 +318,19 @@ export function Passport({ onReady }: { onReady: Ready }) {
             onPointerMove={move} onPointerUp={() => (last.current = undefined)} onPointerCancel={() => (last.current = undefined)} />
           <span aria-hidden className="pointer-events-none absolute top-[10%] left-[22%] h-[62%] w-[56%] rounded-[50%] border-2 border-dashed border-white/80" />
         </div>
-        {busy && <p className="text-center text-xs font-semibold text-blue-700">Making the background white…</p>}
+        {busy && <p className="text-center text-xs font-semibold text-blue-700">{t("Making the background white…")}</p>}
         {plain && <label className="flex items-center justify-center gap-2 text-sm">
-          <input type="checkbox" checked={useWhite} onChange={(e) => setUseWhite(e.target.checked)} /> White background
+          <input type="checkbox" checked={useWhite} onChange={(e) => setUseWhite(e.target.checked)} /> {t("White background")}
         </label>}
-        {note && <p className="text-center text-xs text-amber-700">{note}</p>}
-        <label className="block text-sm font-medium">Zoom
+        {note && <p className="text-center text-xs text-amber-700">{t(note)}</p>}
+        <label className="block text-sm font-medium">{t("Zoom")}
           <input type="range" min={1} max={4} step={0.05} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="mt-1 w-full" />
         </label>
-        <p className="text-xs text-slate-500">Drag and zoom so that your face fills the dotted oval.</p>
-      </> : <p className="text-xs text-slate-500">Passport size is 35 × 45 mm. Take a front-facing photo. The background is made white for you.</p>}
-      <p className="text-sm font-medium">How many photos?</p>
+        <p className="text-xs text-slate-500">{t("Drag and zoom so that your face fills the dotted oval.")}</p>
+      </> : <p className="text-xs text-slate-500">{t("Passport size is 35 × 45 mm. Take a front-facing photo. The background is made white for you.")}</p>}
+      <p className="text-sm font-medium">{t("How many photos?")}</p>
       <Pills value={count} onChange={setCount} options={[6, 12, 18]} />
-      <button type="button" className="btn-primary w-full" disabled={busy || !photo} onClick={make}>{busy ? "Preparing…" : `Add ${count} photos to order`}</button>
+      <button type="button" className="btn-primary w-full" disabled={busy || !photo} onClick={make}>{busy ? t("Preparing…") : t("Add {n} photos to order", { n: count })}</button>
       <Problem text={error} />
     </div>
   );

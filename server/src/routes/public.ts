@@ -62,7 +62,7 @@ export function publicRoutes(deps: Deps) {
     const s = await shopBySlug(req.params.slug);
     res.json({
       shop: {
-        shopName: s.shopName, slug: s.slug, welcomeMessage: s.welcomeMessage, hasLogo: !!s.logoKey,
+        shopName: s.shopName, slug: s.slug, welcomeMessage: s.welcomeMessage, hasLogo: !!s.logoKey, language: s.language ?? "en",
         contact: s.showContact ? { mobile: s.mobile, address: `${s.address}, ${s.city} ${s.pincode}`, openingHours: s.openingHours } : null,
       },
       unavailable: await blockedReason(db, s),

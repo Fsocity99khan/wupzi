@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { fetchBlob } from "../api";
+import { t } from "../i18n";
 import { ErrorText } from "../ui";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -89,16 +90,16 @@ export default function Preview({ doc, onClose }: { doc: any; onClose: () => voi
         <div className="flex flex-wrap items-center gap-2 border-b p-2">
           <p className="mr-auto truncate text-sm font-semibold">{doc.originalFileName}</p>
           {pdf && <>
-            <button className="btn-ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹ Prev</button>
+            <button className="btn-ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t("‹ Prev")}</button>
             <span className="text-sm">{page} / {pdf.numPages}</span>
-            <button className="btn-ghost" disabled={page >= pdf.numPages} onClick={() => setPage(page + 1)}>Next ›</button>
+            <button className="btn-ghost" disabled={page >= pdf.numPages} onClick={() => setPage(page + 1)}>{t("Next ›")}</button>
           </>}
           <button className="btn-ghost" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.5, zoom - 0.25))}>−</button>
           <button className="btn-ghost" aria-label="Zoom in" onClick={() => setZoom(Math.min(3, zoom + 0.25))}>+</button>
-          <button className="btn-ghost" onClick={() => box.current?.requestFullscreen?.()}>Full screen</button>
-          <button className="btn-ghost" onClick={() => download(doc).catch(fail)}>Download</button>
-          <button className="btn-primary" onClick={() => print(doc).catch(fail)}>Print</button>
-          <button className="btn-ghost" onClick={onClose}>Close</button>
+          <button className="btn-ghost" onClick={() => box.current?.requestFullscreen?.()}>{t("Full screen")}</button>
+          <button className="btn-ghost" onClick={() => download(doc).catch(fail)}>{t("Download")}</button>
+          <button className="btn-primary" onClick={() => print(doc).catch(fail)}>{t("Print")}</button>
+          <button className="btn-ghost" onClick={onClose}>{t("Close")}</button>
         </div>
         <ErrorText>{error}</ErrorText>
         <div className="flex-1 overflow-auto bg-slate-200 p-4">

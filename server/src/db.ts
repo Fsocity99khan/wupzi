@@ -16,7 +16,7 @@ export interface Col {
 
 export const COLLECTIONS = [
   "users", "shops", "orders", "documents", "subscriptions", "plans",
-  "activityLogs", "sessions", "resets", "counters", "payments", "tickets",
+  "activityLogs", "sessions", "resets", "counters", "payments", "tickets", "invoices",
 ] as const;
 
 export type Db = Record<(typeof COLLECTIONS)[number], Col>;
@@ -36,6 +36,9 @@ export async function connectMongo(uri: string): Promise<Db> {
     db.collection("documents").createIndex({ deletedAt: 1, expiresAt: 1 }),
     db.collection("subscriptions").createIndex({ shopId: 1, endDate: -1 }),
     db.collection("activityLogs").createIndex({ shopId: 1, orderId: 1, timestamp: -1 }),
+    db.collection("invoices").createIndex({ shopId: 1, createdAt: -1 }),
+    db.collection("invoices").createIndex({ shopId: 1, orderId: 1 }, { unique: true, partialFilterExpression: { orderId: { $type: "string" } } }),
+    db.collection("invoices").createIndex({ shopId: 1, number: 1 }, { unique: true }),
   ]);
 
   return Object.fromEntries(COLLECTIONS.map((n) => [n, db.collection(n) as unknown as Col])) as Db;

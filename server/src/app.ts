@@ -9,6 +9,7 @@ import type { Deps } from "./lib.js";
 import { authRoutes } from "./routes/auth.js";
 import { publicRoutes } from "./routes/public.js";
 import { ownerRoutes } from "./routes/owner.js";
+import { billingRoutes } from "./routes/billing.js";
 import { adminRoutes } from "./routes/admin.js";
 import { seoRoutes } from "./seo.js";
 
@@ -45,6 +46,7 @@ export function createApp(deps: Deps) {
   api.use("/auth", authRoutes(deps));
   api.use("/public", publicRoutes(deps));
   api.use("/admin", adminRoutes(deps));
+  api.use(billingRoutes(deps));
   api.use(ownerRoutes(deps));
   api.use((_req, res) => { res.status(404).json({ error: "Not found" }); });
   app.use("/api/v1", api);

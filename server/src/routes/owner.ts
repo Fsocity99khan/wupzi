@@ -42,7 +42,7 @@ export function ownerRoutes(deps: Deps) {
     city: z.string().trim().min(2).max(100), state: z.string().trim().min(2).max(100),
     pincode: z.string().regex(/^\d{6}$/), mobile, email: z.string().email(),
     openingHours: z.string().max(100), welcomeMessage: z.string().max(200),
-    showContact: z.boolean(), acceptingOrders: z.boolean(),
+    showContact: z.boolean(), acceptingOrders: z.boolean(), language: z.enum(["en", "hi"]),
   }).partial().strict();
 
   for (const path of ["/shops/me", "/shops/settings"]) {
