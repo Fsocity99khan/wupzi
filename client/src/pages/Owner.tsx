@@ -1,12 +1,13 @@
 import { Wordmark } from "../brand";
 import { useEffect, useState, type FormEvent } from "react";
-import { NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import { api, BASE } from "../api";
 import { Badge, ErrorText, Field, Logo, Stat, Table, Tabs, rupees, size, useLoad, when } from "../ui";
 import { setLang, t, useLang } from "../i18n";
 import { InvoicePage, NewInvoice, Revenue } from "./Revenue";
 import PriceList from "./PriceList";
 import { OrderDetail, OrderList } from "./Orders";
+import { useOrderAlerts } from "../alerts";
 
 const NAV = [["", "Dashboard"], ["orders", "Orders"], ["revenue", "Revenue"], ["qr", "QR Code"], ["settings", "Settings"]];
 
@@ -14,6 +15,7 @@ export default function Owner() {
   const go = useNavigate();
   const [user, setUser] = useState<any>();
   useLang();
+  const alerts = useOrderAlerts(!!user && !user.mustChangePassword);
   useEffect(() => {
     api("/shops/me").then(({ shop }) => setLang(shop.language ?? "en")).catch(() => {});
     api("/auth/me").then(({ user }) => (user.role === "admin" ? go("/admin") : setUser(user))).catch(() => go("/login"));
@@ -32,11 +34,20 @@ export default function Owner() {
   return (
     <div className="min-h-screen md:flex">
       <nav className="print:hidden border-b border-slate-200 bg-white p-3 md:w-56 md:shrink-0 md:border-r md:border-b-0">
-        <Logo className="mb-3 block px-2" />
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-2">
+          <Logo />
+          <button data-sound-toggle onClick={alerts.toggle} title={t("New order sound")} aria-pressed={alerts.sound === "on"}
+            className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap ${alerts.sound === "on" ? "border-green-600 bg-green-50 text-green-800" : alerts.sound === "off" ? "border-slate-300 text-slate-600" : "border-amber-500 bg-amber-50 text-amber-800"}`}>
+            {alerts.sound === "on" ? `🔔 ${t("Sound on")}` : alerts.sound === "off" ? `🔕 ${t("Sound off")}` : `🔈 ${t("Tap for sound")}`}
+          </button>
+        </div>
         <div className="flex gap-1 overflow-x-auto md:flex-col">
           {NAV.map(([path, label]) => (
             <NavLink key={path} to={`/app/${path}`} end={path === ""}
-              className={({ isActive }) => `rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap ${isActive ? "bg-blue-700 text-white" : "text-slate-700 hover:bg-slate-100"}`}>{t(label)}</NavLink>
+              className={({ isActive }) => `rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap ${isActive ? "bg-blue-700 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
+              {t(label)}
+              {path === "orders" && alerts.waiting > 0 && <span className="ml-2 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{alerts.waiting}</span>}
+            </NavLink>
           ))}
           <button onClick={logout} className="cursor-pointer rounded-lg px-3 py-2 text-left text-sm font-medium whitespace-nowrap text-red-700 hover:bg-red-50">{t("Logout")}</button>
         </div>
@@ -54,6 +65,14 @@ export default function Owner() {
           <Route path="*" element={<Navigate to="/app" replace />} />
         </Routes>
       </main>
+      {alerts.order && (
+        <div role="alert" className="print:hidden fixed inset-x-3 bottom-3 z-30 flex items-center gap-3 rounded-xl border-2 border-blue-700 bg-white p-3 shadow-lg md:left-auto md:w-96">
+          <span className="text-2xl">🔔</span>
+          <p className="min-w-0 flex-1 text-sm"><b className="block">{t("New order")}</b>{alerts.order.orderNumber} · {alerts.order.customerName}</p>
+          <Link to={`/app/orders/${alerts.order.id}`} onClick={alerts.dismiss} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white">{t("View")}</Link>
+          <button onClick={alerts.dismiss} aria-label={t("Close")} className="cursor-pointer px-1 text-slate-500">✕</button>
+        </div>
+      )}
     </div>
   );
 }

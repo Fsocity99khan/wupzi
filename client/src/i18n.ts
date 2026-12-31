@@ -112,4 +112,6 @@ const HI: Record<string, string> = {
   "How many photos?": "कितनी फ़ोटो?", "Add {n} photos to order": "{n} फ़ोटो ऑर्डर में जोड़ें",
   "No face found, so the background was not changed.": "चेहरा नहीं मिला, इसलिए बैकग्राउंड नहीं बदला।",
   "The background could not be changed on this phone. Use a photo taken against a white wall.": "इस फ़ोन पर बैकग्राउंड नहीं बदल सका। सफ़ेद दीवार के सामने खींची फ़ोटो लगाएँ।",
+  // New order alert
+  "New order sound": "नए ऑर्डर की आवाज़", "Sound on": "आवाज़ चालू", "Sound off": "आवाज़ बंद", "Tap for sound": "आवाज़ के लिए दबाएँ", "New order": "नया ऑर्डर",
 };

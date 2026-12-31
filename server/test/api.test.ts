@@ -315,3 +315,25 @@ test("the price list is saved per shop, only for real services, and never shown 
   const open = await anon("GET", `/public/shops/${saved.body.shop.slug}`);
   assert.equal(JSON.stringify(open.body).includes("passport-12"), false);
 });
+
+test("the new order alert counts only this shop's unopened orders and reports the newest", async () => {
+  const owner = client(), other = client();
+  await owner("POST", "/auth/register", registration("alerts"));
+  await other("POST", "/auth/register", registration("alerts2"));
+  assert.deepEqual((await owner("GET", "/alerts")).body, { waiting: 0, latest: null });
+
+  const shop = await db.shops.findOne({ email: "alerts@example.com" });
+  const order = (n: number, status: string) => db.orders.insertOne({
+    _id: `alert-${n}`, shopId: shop._id, status, orderNumber: `WUP-${n}`, customerName: `C${n}`, customerMobile: "9876543210", submittedAt: new Date(2026, 0, n),
+  });
+  await order(1, "new");
+  await order(2, "new");
+  await order(3, "pending");
+  await order(4, "draft");
+
+  const { body } = await owner("GET", "/alerts");
+  assert.equal(body.waiting, 2);
+  assert.deepEqual(body.latest, { id: "alert-2", orderNumber: "WUP-2", customerName: "C2", submittedAt: new Date(2026, 0, 2).toISOString() });
+  assert.equal((await other("GET", "/alerts")).body.waiting, 0);
+  assert.equal((await anon("GET", "/alerts")).status, 401);
+});

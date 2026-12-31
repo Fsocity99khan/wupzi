@@ -149,6 +149,16 @@ export function ownerRoutes(deps: Deps) {
   const myOrder = async (req: AuthRequest) =>
     (await db.orders.findOne({ _id: String(req.params.orderId), shopId: req.user.shopId, status: { $ne: "draft" } })) ?? fail(404, "Order not found");
 
+  // Polled by the dashboard to ring when a new order arrives, so it returns as little as possible.
+  r.get("/alerts", owner, async (req: AuthRequest, res) => {
+    const filter = { shopId: req.user.shopId, status: "new" };
+    const [waiting, [o]] = await Promise.all([
+      db.orders.countDocuments(filter),
+      db.orders.find(filter, { sort: { submittedAt: -1 }, limit: 1 }).toArray(),
+    ]);
+    res.json({ waiting, latest: o ? { id: o._id, orderNumber: o.orderNumber, customerName: o.customerName, submittedAt: o.submittedAt } : null });
+  });
+
   r.get("/orders/:orderId", owner, async (req: AuthRequest, res) => {
     let order = await myOrder(req);
     if (order.status === "new") {
