@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import "@fontsource-variable/inter";
 import "./landing.css";
@@ -62,6 +62,18 @@ const Small = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 export default function Landing() {
+  const popup = useRef<HTMLDialogElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const watch = () => {
+    popup.current?.showModal();
+    video.current?.play().catch(() => {}); // if the browser refuses, the play button is still there
+  };
+  const close = () => popup.current?.close();
+  const rewind = () => {
+    if (!video.current) return;
+    video.current.pause();
+    video.current.currentTime = 0;
+  };
   return (
     <div className="landing min-h-screen text-slate-100 antialiased">
       <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[#0B0F1A]/80 backdrop-blur-lg">
@@ -96,7 +108,7 @@ export default function Landing() {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
               <Link to="/register" className="rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-6 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 hover:brightness-110">Register Your Shop — It's Free</Link>
-              <a href="#how-it-works" className="rounded-xl border border-slate-700 bg-slate-900/70 px-5 py-3 text-sm font-semibold text-slate-200 hover:border-slate-500">See How It Works</a>
+              <button type="button" onClick={watch} className="cursor-pointer rounded-xl border border-slate-700 bg-slate-900/70 px-5 py-3 text-sm font-semibold text-slate-200 hover:border-slate-500">▶ Watch Video</button>
             </div>
             <p className="mt-6 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
               <span>⚡ No app needed</span><span>• Works with your printer</span><span>• Auto-deletes files</span>
@@ -221,6 +233,19 @@ export default function Landing() {
           </div>
         </div>
       </section>
+
+      {/* preload="none": the file is downloaded only when the popup is opened, which saves hosting bandwidth. */}
+      <dialog ref={popup} onClose={rewind} onClick={(e) => e.target === e.currentTarget && close()} aria-label="Wupzi video"
+        className="m-auto max-h-none max-w-none bg-transparent p-0 backdrop:bg-black/85">
+        <div className="relative">
+          <button type="button" onClick={close} aria-label="Close video"
+            className="absolute top-2 right-2 z-10 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-black/70 text-lg text-white hover:bg-black">✕</button>
+          <video ref={video} controls playsInline preload="none" poster="/wupzi-ad-poster.jpg" width={720} height={1280}
+            className="block h-auto w-[min(92vw,50dvh)] rounded-2xl bg-black">
+            <source src="/wupzi-ad.mp4" type="video/mp4" />
+          </video>
+        </div>
+      </dialog>
 
       <footer className="border-t border-slate-800/80 py-8">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-xs text-slate-500 sm:flex-row">
